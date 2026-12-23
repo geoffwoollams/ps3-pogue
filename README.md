@@ -82,6 +82,8 @@ turned off, cheats, a few repairs. ps3-pogue reads it from `patches/patch.yml` i
 **No patch is on unless you choose it**, as one can crash a game or harm its saves. Most are for a game's
 last version, so its update has to be installed first (`ps3-pogue install`).
 
+One repair of ps3-pogue's own is always there: Call of Duty 4 could hang or crash on a busy computer.
+
 ### Playing
 
 The menu (volume, screenshot, quit) opens with the Guide button, View+B, or Shift+Esc, and the game waits while it is open. F11 or

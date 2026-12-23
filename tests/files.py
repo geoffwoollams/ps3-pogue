@@ -109,6 +109,20 @@ whole = package(sfo(**game), [("USRDIR", None), ("USRDIR/EBOOT.BIN", signed(prog
 write("broken/cut.pkg", whole[:len(whole) // 2])
 write("programs/Test Program.elf", program)
 
+# the program with one more segment: words at the places where src/repairs.cpp looks for Call of Duty 4's physics lists, and once
+# more with one word different
+def with_words(words):
+    third, code = 64 + 2 * 56, bytearray(0x400)
+    for at, value in words.items():
+        struct.pack_into(">I", code, at, value)
+    whole = bytearray(program.ljust(-len(program) % 0x10000 + len(program), b"\0") + code)
+    struct.pack_into(">IIQQQQQQ", whole, third, 1, 5, len(whole) - len(code), 0x150000, 0x150000, len(code), len(code), 0x10000)
+    return bytes(whole)
+lists = {0x10: 0x3ae00000, 0x18: 0x3b000000, 0x1c: 0x3be10070, 0x250: 0x7c05ba14, 0x254: 0x2b800200, 0x374: 0x38600008, 0x378: 0x3ae00000,
+         0x37c: 0x48000005}
+write("programs/lists.elf", with_words(lists))
+write("programs/other-lists.elf", with_words({**lists, 0x254: 0x2b800400}))
+
 # a list of patches as RPCS3 has them, made up for these tests. The first name is the program's, and what they
 # change is a text in it that it never reads
 patches = """Version: 1.2

@@ -133,7 +133,7 @@ index 55ff94e..9cdd7a7 100644
  if(BUILD_RPCS3_TESTS)
      find_package(GTest REQUIRED)
 diff --git a/rpcs3/Emu/CMakeLists.txt b/rpcs3/Emu/CMakeLists.txt
-index 88c4d55..78d099c 100644
+index 88c4d55..1603a46 100644
 --- a/rpcs3/Emu/CMakeLists.txt
 +++ b/rpcs3/Emu/CMakeLists.txt
 @@ -486,8 +486,12 @@ target_sources(rpcs3_emu PRIVATE
@@ -144,7 +144,7 @@ index 88c4d55..78d099c 100644
 +    $<$<NOT:$<BOOL:${PS3_POGUE}>>:NP/generated/np2_structs.pb.cc>
  )
 +if (PS3_POGUE)
-+	set_source_files_properties(NP/ip_address.cpp NP/np_handler.cpp Cell/lv2/sys_net/lv2_socket_native.cpp Cell/lv2/sys_net/nt_p2p_port.cpp
++	set_source_files_properties(NP/ip_address.cpp NP/np_handler.cpp Cell/PPUModule.cpp Cell/lv2/sys_net/lv2_socket_native.cpp Cell/lv2/sys_net/nt_p2p_port.cpp
 +		PROPERTIES INCLUDE_DIRECTORIES ${PS3_POGUE}/core)
 +endif()
  
@@ -184,6 +184,32 @@ index f6b2967..e6e8c67 100644
  
  	sysutil_send_system_cmd(CELL_SYSUTIL_NET_CTL_NETSTART_UNLOADED, 0);
  	return CELL_OK;
+diff --git a/rpcs3/Emu/Cell/PPUModule.cpp b/rpcs3/Emu/Cell/PPUModule.cpp
+index 1ff5784..bc706b9 100644
+--- a/rpcs3/Emu/Cell/PPUModule.cpp
++++ b/rpcs3/Emu/Cell/PPUModule.cpp
+@@ -1,5 +1,6 @@
+ #include "stdafx.h"
+ #include "Emu/Cell/PPUModule.h"
++#include "repairs.h"
+ 
+ #include "Utilities/bin_patch.h"
+ #include "Utilities/StrUtil.h"
+@@ -2477,6 +2478,14 @@ bool ppu_load_exec(const ppu_exec_object& elf, bool virtual_load, const std::str
+ 		g_fxo->get<patch_engine>().apply(applied, Emu.GetTitleID() + '-' + hash, [&](u32 addr, u32 size) { return _main.get_ptr<u8>(addr, size); });
+ 	}
+ 
++	for (const auto& seg : _main.segs)
++	{
++		if (!ar && seg.type == 0x1u /* LOAD */ && (seg.flags & 0x1) && seg.filesz)
++		{
++			repair_program(_main.get_ptr<u8>(seg.addr, seg.filesz), seg.filesz, seg.addr, applied);
++		}
++	}
++
+ 	if (!applied.empty() || ar)
+ 	{
+ 		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Cell/lv2/sys_net/lv2_socket_native.cpp b/rpcs3/Emu/Cell/lv2/sys_net/lv2_socket_native.cpp
 index 1f0217e..95896ae 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_net/lv2_socket_native.cpp

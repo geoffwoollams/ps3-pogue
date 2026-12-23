@@ -162,6 +162,12 @@ cmp -s "$work/starts/1.png" "$work/starts/2.png" && bad "the picture doesn't cha
 drawn "$work/starts/menu.png" "the menu"
 log starts "The game has ended"
 play term "$disc" 0 <<< "60 term"; log term "The game has ended"
+# repairs: found by the code itself, and nothing else is changed
+play lists "$files/programs/lists.elf" 0 <<< "60 shot @1.png
+240 quit"
+log lists "The physics lists at 0x150010 wait"; drawn "$work/lists/1.png" "a repaired program's picture"
+play other-lists "$files/programs/other-lists.elf" 0 <<< "60 quit"
+grep -q "Repairs:" "$work/other-lists/data/log.txt" && bad "other code was changed" || ok
 printf 'Video:\n  Write Color Buffers: true\n' > "$work/recommended.yml"
 play recommended "$disc" 0 --recommended "$work/recommended.yml" --set show_fps=on <<< "60 quit"
 grep -q "Write Color Buffers: true" "$work/recommended/data/settings.yml" && ok || bad "the recommended settings"
