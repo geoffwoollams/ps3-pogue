@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.h"
+#include "core/lan.h"
 
 #include "Emu/Cell/timers.hpp"
 #include "Emu/System.h"
@@ -84,6 +85,7 @@ void say(std::string_view text)
 
 void leave(int status)
 {
+	lan::stop();
 	if (s_log)
 	{
 		logs::listener::sync_all();

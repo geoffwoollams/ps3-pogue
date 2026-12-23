@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "core/lan.h"
 #include "games.h"
 #include "host.h"
 #include "patches.h"
@@ -100,6 +101,10 @@ namespace
 			const bool opengl = renderer == "opengl" || (renderer == "auto" && cards.empty());
 			// Wrong settings end it before anything is seen
 			core_settings(m_options, cards, 1080);
+
+			// Others in the network have to be able to tell this console from theirs
+			const lan::Console console = lan::start(setting(m_options, "lan_play") == "on", data_folder(), setting(m_options, "lan_peers"));
+			m_options.core.insert(m_options.core.begin(), {{"System/Console PSID", fmt::format("0x%016x%016x", static_cast<u64>(console.id >> 64), static_cast<u64>(console.id))}, {"System/System Name", console.name}});
 
 			if (m_options.title.empty())
 				m_options.title = m_game.name;
@@ -260,7 +265,8 @@ namespace
 			if (m_quitting)
 				return;
 			// A game that is only starting can't be paused: it is as soon as it runs
-			if (m_want_paused && Emu.IsRunning())
+			// The others in a match don't wait
+			if (m_want_paused && Emu.IsRunning() && !lan::in_match())
 				m_paused = Emu.Pause(false, false);
 			else if (!m_want_paused && m_paused)
 			{

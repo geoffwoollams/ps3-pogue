@@ -23,6 +23,8 @@ namespace
 	bool s_active = false;
 	ScriptHost s_host;
 	std::multimap<u64, std::function<void()>> s_later;
+	std::string s_follow; // a file whose new lines are done as they come
+	usz s_followed = 0;
 
 	struct VirtualPad
 	{
@@ -162,6 +164,8 @@ namespace
 				::_exit(127);
 			}
 		}
+		else if (what == "follow")
+			s_follow = w[1];
 		else if (what == "menu")
 			pogue_overlay_open(window::overlay());
 		else if (what == "report")
@@ -172,6 +176,29 @@ namespace
 			std::abort();
 		else if (what == "quit")
 			s_host.quit();
+	}
+
+	// A line of the script. Its turn, or after the line before with a "+"; gives when that is
+	u64 understand(const std::string& line, u64 last)
+	{
+		static const std::map<std::string, usz> commands = {{"press", 2}, {"hold", 2}, {"release", 2}, {"repeat", 4}, {"key", 2}, {"keydown", 2}, {"keyup", 2}, {"pads", 2}, {"unplug", 1},
+			{"shot", 2}, {"run", 2}, {"follow", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"crash", 1}, {"quit", 1}};
+		std::vector<std::string> words = fmt::split(line.substr(0, line.find('#')), {" ", "\t", "\r"});
+		if (words.empty())
+			return last;
+		const bool after = words[0][0] == '+';
+		const u64 number = std::strtoull(words[0].c_str() + after, nullptr, 10);
+		words.erase(words.begin());
+		const auto known = words.empty() ? commands.end() : commands.find(words[0]);
+		if (known == commands.end() || words.size() < known->second || (known->second > 1 && (words[0] == "press" || words[0] == "hold" || words[0] == "release" || words[0] == "repeat") && !known_button(words[1])))
+			fail("bad-script", "not understood: " + line);
+		last = after ? last + number : number;
+		// What is plugged in at the start is there before the game
+		if (last == 0 && words[0] == "pads")
+			plug(std::atoi(words[1].c_str()));
+		else
+			s_steps.push_back({last, std::move(words)});
+		return last;
 	}
 }
 
@@ -186,27 +213,9 @@ void script::open(ScriptHost host)
 	s_host = std::move(host);
 	s_active = true;
 
-	const std::map<std::string, usz> commands = {{"press", 2}, {"hold", 2}, {"release", 2}, {"repeat", 4}, {"key", 2}, {"keydown", 2}, {"keyup", 2}, {"pads", 2}, {"unplug", 1},
-		{"shot", 2}, {"run", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"crash", 1}, {"quit", 1}};
 	u64 last = 0;
 	for (const std::string& line : fmt::split(file.to_string(), {"\n"}))
-	{
-		std::vector<std::string> words = fmt::split(line.substr(0, line.find('#')), {" ", "\t", "\r"});
-		if (words.empty())
-			continue;
-		const bool after = words[0][0] == '+';
-		const u64 number = std::strtoull(words[0].c_str() + after, nullptr, 10);
-		words.erase(words.begin());
-		const auto known = words.empty() ? commands.end() : commands.find(words[0]);
-		if (known == commands.end() || words.size() < known->second || (known->second > 1 && (words[0] == "press" || words[0] == "hold" || words[0] == "release" || words[0] == "repeat") && !known_button(words[1])))
-			fail("bad-script", "not understood: " + line);
-		last = after ? last + number : number;
-		// What is plugged in at the start is there before the game
-		if (last == 0 && words[0] == "pads")
-			plug(std::atoi(words[1].c_str()));
-		else
-			s_steps.push_back({last, std::move(words)});
-	}
+		last = understand(line, last);
 	std::stable_sort(s_steps.begin(), s_steps.end(), [](const Step& a, const Step& b) { return a.turn < b.turn; });
 }
 
@@ -227,6 +236,15 @@ void script::turn(bool ready)
 		const auto work = std::move(s_later.begin()->second);
 		s_later.erase(s_later.begin());
 		work();
+	}
+	if (const fs::file file = s_follow.empty() ? fs::file{} : fs::file{s_follow}; file && file.size() > s_followed)
+	{
+		const std::string all = file.to_string(), text = all.substr(s_followed, all.find_last_of('\n') + 1 - s_followed);
+		s_followed += text.size();
+		u64 at = now;
+		for (const std::string& line : fmt::split(text, {"\n"}))
+			at = understand(line, at);
+		std::stable_sort(s_steps.begin() + s_next, s_steps.end(), [](const Step& a, const Step& b) { return a.turn < b.turn; });
 	}
 	while (s_next < s_steps.size() && s_steps[s_next].turn <= now)
 		run(s_steps[s_next++].words, now);

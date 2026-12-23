@@ -68,6 +68,8 @@ What goes wrong is told as `{"error": {"code": ..., "message": ...}}` with exit 
 | `volume=` | 0 to 100; as it was last time without it |
 | `rumble=on` | |
 | `motion=on` | the controller's motion sensors |
+| `lan_play=on` | `off`: the game sees no network |
+| `lan_peers=` | addresses or names of other players' computers, separated by commas, for a network where they aren't found by themselves |
 | `show_fps=off` | |
 | `graphics_card=auto` | `fast`, `saving`: which, where there are two |
 | `renderer=auto` | `vulkan`, `opengl` |
@@ -87,7 +89,11 @@ Alt+Enter goes in and out of full screen. Keys: arrows for the direction pad, WA
 cross, circle, square and triangle, Q and E for L1 and R1, Z and X for L2 and R2, G and H for pressing the sticks, Enter for
 start, Tab for select.
 
-There is no online play, and no game can reach the internet.
+Games with a LAN or System Link mode can be played with others, each with a copy of the game: choose that mode in the game, and it finds
+the others by itself, in a local network and over a VPN such as Tailscale. Where it doesn't, `--set lan_peers=ADDRESS` on one side says where
+the other is. This uses the UDP ports 47630 to 47637, and some games also open TCP ports, which they choose themselves. Several copies on
+one computer find each other too, each with a data folder of its own (`PS3_POGUE_DATA`). The menu doesn't stop such a match. There is no
+other online play: PlayStation Network is never contacted, and games can't look up their old servers.
 
 ### Files
 

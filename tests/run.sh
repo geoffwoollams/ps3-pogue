@@ -124,6 +124,7 @@ play_failing() {
     play setting "$disc" 1 --set resolution=99 <<< "1 quit"; code setting bad-setting
     play setting2 "$disc" 1 --set nothing=1 <<< "1 quit"; code setting2 bad-setting
     play setting3 "$disc" 1 --set core.Video/Nothing=1 <<< "1 quit"; code setting3 bad-setting
+    play setting4 "$disc" 1 --set 'lan_peers=10.0.0.1;ls' <<< "1 quit"; code setting4 bad-setting
     play player "$disc" 1 --player keyboard=9 <<< "1 quit"; code player bad-player
     play script "$disc" 1 <<< "1 nonsense"; code script bad-script
     play not-installed "$files/packages/game.pkg" 1 <<< "1 quit"; code not-installed not-installed
@@ -203,7 +204,8 @@ install escape 'd["error"]["code"]' install-failed
 DATA=$work/packages/data play installed "$files/packages/game.pkg" 0 <<< "60 shot @1.png
 240 quit"; drawn "$work/installed/1.png" "an installed game's picture"
 part three; } > "$work/three.log" 2>&1 &
-finish info broken one two three
+{ tests/network.sh "$work"; } > "$work/network.log" 2>&1 &
+finish info broken one two three network
 # nothing went to RPCS3's own folders
 [ -z "$(find "$work"/*/{.config,.cache,config}/rpcs3 2> /dev/null | head -1)" ] && ok || bad "RPCS3's own folders were used"
 else finish info broken; echo "no FIRMWARE given: nothing was started"; fi

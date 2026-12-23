@@ -24,8 +24,8 @@ namespace
 		const char* name;
 		const char* core; // RPCS3's setting; null: worked out below
 		const char* about;
-		std::vector<Choice> choices; // the first is the default
-		int least = 0, most = 0;     // or a number
+		std::vector<Choice> choices{}; // the first is the default
+		int least = 0, most = 0;       // or a number, or any text
 	};
 
 	const std::vector<Setting>& all_settings()
@@ -61,6 +61,9 @@ namespace
 				{{"cross", "Enter with cross"}, {"circle", "Enter with circle"}}},
 			{"sound", "Audio/Audio Format", "What the game is told is connected",
 				{{"stereo", "Stereo"}, {"surround", "Surround 5.1"}, {"surround7", "Surround 7.1"}}},
+			{"lan_play", nullptr, "Playing with others over a local network or a VPN, in games with a LAN mode; off: the game sees no network",
+				{{"on", nullptr}, {"off", nullptr}}},
+			{"lan_peers", nullptr, "Where to look for others who aren't found by themselves: addresses or names, separated by commas, each with :PORT if it isn't the usual one"},
 			{"volume", nullptr, "0 to 100; as it was last time without it", {}, 0, 100},
 			{"rumble", nullptr, "Vibration", {{"on", nullptr}, {"off", nullptr}}},
 			{"motion", nullptr, "The controller's motion sensors, if it has any", {{"on", nullptr}, {"off", nullptr}}},
@@ -172,7 +175,11 @@ int command_settings(bool all)
 	for (const Setting& s : all_settings())
 	{
 		json += (json.empty() ? "[\n  {\"name\": " : ",\n  {\"name\": ") + in_quotes(s.name);
-		if (s.choices.empty())
+		if (s.choices.empty() && !s.most)
+		{
+			json += ", \"default\": \"\"";
+		}
+		else if (s.choices.empty())
 		{
 			json += fmt::format(", \"default\": null, \"min\": %d, \"max\": %d", s.least, s.most);
 		}
@@ -291,7 +298,12 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 		const auto known = std::find_if(all_settings().begin(), all_settings().end(), [&](const Setting& s) { return s.name == name; });
 		if (known == all_settings().end())
 			fail("bad-setting", "there is no setting " + name);
-		if (known->choices.empty())
+		if (known->choices.empty() && !known->most)
+		{
+			if (value.size() > 1000 || std::any_of(value.begin(), value.end(), [](u8 c) { return !std::isalnum(c) && !std::strchr(".-_:, ", c); }))
+				fail("bad-setting", name + " can be addresses or names, separated by commas, not " + value);
+		}
+		else if (known->choices.empty())
 		{
 			s64 number = 0;
 			if (!try_to_int64(&number, value, known->least, known->most))
@@ -342,5 +354,12 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 			fail("bad-setting", "core." + name + " can't be " + value + list);
 		}
 	}
+
+	// Only other consoles (lan.cpp), whatever was asked for
+	put(*config, "Net/Internet enabled", setting(options, "lan_play") == "on" ? "Connected" : "Disconnected");
+	put(*config, "Net/PSN status", "Disconnected");
+	put(*config, "Net/UPNP Enabled", "false");
+	put(*config, "Net/IP swap list", "");
+	put(*config, "Net/Bind address", "0.0.0.0");
 	return config->to_string();
 }
