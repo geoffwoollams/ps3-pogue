@@ -1,0 +1,28 @@
+# The source of the libraries that the containers link into ps3-pogue: SHA-256, file, address. scripts/libraries-source.sh gets it.
+# The checksums are from each one's own list: Ubuntu's, its toolchain archive's and LLVM's (the .dsc files), docker/Dockerfile, Rust's, and
+# library/Cargo.lock in Rust's source. Vulkan's headers have none; those were compared with the ones in the container.
+# What this is the source of, which must be what the containers have:
+# package llvm-22-dev 1:22.1.8~++20260613092327+e80beda6e255-1~exp1~20260613092437.81
+# package libglew-dev 2.2.0-4
+# package libstdc++-14-dev 14.3.0-12ubuntu1~22~ppa2
+# package libgcc-14-dev 14.3.0-12ubuntu1~22~ppa2
+30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb SDL3-3.4.14.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz
+a7751ce53a530a9c763c03c0cff4452f7d2d86b9a9ed0cb8f50f3bc84b999f14 llvm/llvm-toolchain-22_22.1.8~++20260613092327+e80beda6e255.orig.tar.xz https://apt.llvm.org/jammy/pool/main/l/llvm-toolchain-22/llvm-toolchain-22_22.1.8~%2B%2B20260613092327%2Be80beda6e255.orig.tar.xz
+dbf0f385674954804c70ed43e141bda1cf4766dd95c122232be8ccb164f38868 llvm/llvm-toolchain-22_22.1.8~++20260613092327+e80beda6e255-1~exp1~20260613092437.81.debian.tar.xz https://apt.llvm.org/jammy/pool/main/l/llvm-toolchain-22/llvm-toolchain-22_22.1.8~%2B%2B20260613092327%2Be80beda6e255-1~exp1~20260613092437.81.debian.tar.xz
+971e9bd3e3561e2c33cd1722129a1a44186790e93f4a79e843a0dc8bd1fb1db1 glew/glew_2.2.0.orig.tar.xz http://archive.ubuntu.com/ubuntu/pool/universe/g/glew/glew_2.2.0.orig.tar.xz
+c591b4f97a8c4cbbf70d19b50e93798bbf4b0abe133826d929ef0a93cdf14ca4 glew/glew_2.2.0-4.debian.tar.xz http://archive.ubuntu.com/ubuntu/pool/universe/g/glew/glew_2.2.0-4.debian.tar.xz
+68a9177729a41caf093c02203d22dd554001f2cfb9f6daee9ea51f733a90e70f gcc/gcc-14_14.3.0.orig.tar.gz https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu/pool/main/g/gcc-14/gcc-14_14.3.0.orig.tar.gz
+380cfa1178e2582aa28af5eca4648df2529fc498dfea74ad7861db84ee10d8c1 gcc/gcc-14_14.3.0-12ubuntu1~22~ppa2.debian.tar.xz https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu/pool/main/g/gcc-14/gcc-14_14.3.0-12ubuntu1~22~ppa2.debian.tar.xz
+e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b rust/rust-src-1.97.1.tar.xz https://static.rust-lang.org/dist/rust-src-1.97.1.tar.xz
+7937d8ec21785736436d9ff52564db7d55992070b5ac98324472cce6e425a7ba Vulkan-Headers-1.4.341.0.tar.gz https://github.com/KhronosGroup/Vulkan-Headers/archive/b5c8f996196ba4aa6d8f97e52b5d3b6e70f7e4e2.tar.gz
+1b5d307320b3181d6d7954e663bd7c774a838b8220fe0593c86d9fb09f498b4b rust/addr2line-0.25.1.crate https://static.crates.io/crates/addr2line/addr2line-0.25.1.crate
+320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa rust/adler2-2.0.1.crate https://static.crates.io/crates/adler2/adler2-2.0.1.crate
+9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801 rust/cfg-if-1.0.4.crate https://static.crates.io/crates/cfg-if/cfg-if-1.0.4.crate
+e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7 rust/gimli-0.32.3.crate https://static.crates.io/crates/gimli/gimli-0.32.3.crate
+ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a rust/hashbrown-0.17.1.crate https://static.crates.io/crates/hashbrown/hashbrown-0.17.1.crate
+52ff2c0fe9bc6cb6b14a0592c2ff4fa9ceb83eea9db979b0487cd054946a2b8f rust/libc-0.2.185.crate https://static.crates.io/crates/libc/libc-0.2.185.crate
+f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273 rust/memchr-2.7.6.crate https://static.crates.io/crates/memchr/memchr-2.7.6.crate
+1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316 rust/miniz_oxide-0.8.9.crate https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.8.9.crate
+ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe rust/object-0.37.3.crate https://static.crates.io/crates/object/object-0.37.3.crate
+b50b8869d9fc858ce7266cce0194bd74df58b9d0e3f6df3a9fc8eb470d95c09d rust/rustc-demangle-0.1.27.crate https://static.crates.io/crates/rustc-demangle/rustc-demangle-0.1.27.crate
+8be87abb9e40db7466e0681dc8ecd9dcfd40360cb10b4c8fe24a7c4c3669b198 rust/rustc-literal-escaper-0.0.7.crate https://static.crates.io/crates/rustc-literal-escaper/rustc-literal-escaper-0.0.7.crate

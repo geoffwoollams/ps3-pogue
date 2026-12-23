@@ -1,0 +1,11 @@
+ps3-pogue
+Copyright (C) 2026 Geoff Woollams
+https://github.com/geoffwoollams/ps3-pogue
+
+Geoff Woollams's own work in ps3-pogue (src/, scripts/, tests/, docker/, fallback/, .github/ and the changes in patches/) is licensed
+under the GNU General Public License, version 2 only (LICENSE), as RPCS3 is, which ps3-pogue is built around. RPCS3 and
+the libraries keep their own licences and notices. The copy of pogue-overlay here is under the
+GNU General Public License, version 2 only, too.
+
+The GPL asks that this copyright notice is kept in every copy, and that changed files say that they were changed, by whom
+and when.

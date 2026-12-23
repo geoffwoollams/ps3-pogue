@@ -1,0 +1,419 @@
+diff --git a/3rdparty/CMakeLists.txt b/3rdparty/CMakeLists.txt
+index 73b3480..c66dffc 100644
+--- a/3rdparty/CMakeLists.txt
++++ b/3rdparty/CMakeLists.txt
+@@ -26,7 +26,12 @@ add_subdirectory(zstd EXCLUDE_FROM_ALL)
+ add_subdirectory(7zip EXCLUDE_FROM_ALL)
+ 
+ # Protobuf
+-add_subdirectory(protobuf EXCLUDE_FROM_ALL)
++if (PS3_POGUE)
++	# Nothing under the GPL 3 or the Apache License alone: small stand-ins for protobuf, wolfSSL and curl
++	add_subdirectory(${PS3_POGUE}/standins standins)
++else()
++	add_subdirectory(protobuf EXCLUDE_FROM_ALL)
++endif()
+ 
+ # libPNG
+ add_subdirectory(libpng EXCLUDE_FROM_ALL)
+@@ -339,11 +344,13 @@ endif()
+ # LLVM
+ add_subdirectory(llvm EXCLUDE_FROM_ALL)
+ 
++if (NOT PS3_POGUE)
+ # WOLFSSL
+ add_subdirectory(wolfssl EXCLUDE_FROM_ALL)
+ 
+ # CURL
+ add_subdirectory(curl EXCLUDE_FROM_ALL)
++endif()
+ 
+ # MINIUPNP
+ add_subdirectory(miniupnp EXCLUDE_FROM_ALL)
+@@ -366,7 +373,9 @@ endif()
+ add_library(3rdparty::zlib ALIAS 3rdparty_zlib)
+ add_library(3rdparty::zstd ALIAS 3rdparty_zstd)
+ add_library(3rdparty::7zip ALIAS 3rdparty_7zip)
+-add_library(3rdparty::protobuf ALIAS 3rdparty_protobuf)
++if (NOT PS3_POGUE)
++	add_library(3rdparty::protobuf ALIAS 3rdparty_protobuf)
++endif()
+ add_library(3rdparty::pugixml ALIAS pugixml)
+ add_library(3rdparty::glslang ALIAS 3rdparty_glslang)
+ add_library(3rdparty::yaml-cpp ALIAS yaml-cpp)
+@@ -382,8 +391,12 @@ add_library(3rdparty::openxr ALIAS ${OPENXR_TARGET})
+ add_library(3rdparty::openal ALIAS 3rdparty_openal)
+ add_library(3rdparty::ffmpeg ALIAS 3rdparty_ffmpeg)
+ add_library(3rdparty::glew ALIAS 3rdparty_glew)
+-add_library(3rdparty::wolfssl ALIAS wolfssl)
+-add_library(3rdparty::libcurl ALIAS 3rdparty_libcurl)
++if (NOT PS3_POGUE)
++	add_library(3rdparty::wolfssl ALIAS wolfssl)
++endif()
++if (NOT PS3_POGUE)
++	add_library(3rdparty::libcurl ALIAS 3rdparty_libcurl)
++endif()
+ add_library(3rdparty::soundtouch ALIAS soundtouch)
+ add_library(3rdparty::sdl3 ALIAS ${SDL3_TARGET})
+ add_library(3rdparty::miniupnpc ALIAS 3rdparty_miniupnpc)
+diff --git a/3rdparty/OpenAL/CMakeLists.txt b/3rdparty/OpenAL/CMakeLists.txt
+index b9fee23..5750824 100644
+--- a/3rdparty/OpenAL/CMakeLists.txt
++++ b/3rdparty/OpenAL/CMakeLists.txt
+@@ -1,5 +1,9 @@
+ # OpenAL
+-if(USE_SYSTEM_OPENAL)
++if(PS3_POGUE)
++    add_library(3rdparty_openal INTERFACE)
++    target_compile_definitions(3rdparty_openal INTERFACE WITHOUT_OPENAL)
++    target_include_directories(3rdparty_openal SYSTEM INTERFACE ${PS3_POGUE}/standins/include)
++elseif(USE_SYSTEM_OPENAL)
+     if(WIN32)
+       find_package(OpenAL CONFIG REQUIRED)
+     else()
+diff --git a/3rdparty/llvm/CMakeLists.txt b/3rdparty/llvm/CMakeLists.txt
+index a733c79..0c56353 100644
+--- a/3rdparty/llvm/CMakeLists.txt
++++ b/3rdparty/llvm/CMakeLists.txt
+@@ -84,7 +84,7 @@ if(WITH_LLVM)
+ 
+ 		# For Windows x86 (not Windows AArch64) only when BUILD_LLVM is enabled and
+ 		# for Linux x86 (not Linux AArch64) even if BUILD_LLVM is disabled (precompiled llvm used)
+-		if(LLVM_USE_INTEL_JITEVENTS OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND COMPILER_X86))
++		if(LLVM_USE_INTEL_JITEVENTS OR (NOT PS3_POGUE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND COMPILER_X86))
+ 			list (APPEND LLVM_ADDITIONAL_LIBS IntelJITEvents)
+ 		endif()
+ 
+diff --git a/rpcs3/CMakeLists.txt b/rpcs3/CMakeLists.txt
+index 55ff94e..9cdd7a7 100644
+--- a/rpcs3/CMakeLists.txt
++++ b/rpcs3/CMakeLists.txt
+@@ -23,7 +23,7 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
+     endif()
+ endif()
+ 
+-if (NOT ANDROID)
++if (NOT ANDROID AND NOT PS3_POGUE)
+     # Qt
+     # finds Qt libraries and setups custom commands for MOC and UIC
+     # Must be done here because generated MOC and UIC targets cant
+@@ -31,16 +31,21 @@ if (NOT ANDROID)
+     include(${CMAKE_SOURCE_DIR}/3rdparty/qt6.cmake)
+ endif()
+ 
++if (PS3_POGUE)
++    # Emu links OpenGL::EGL, which Qt would have found
++    find_package(OpenGL REQUIRED COMPONENTS EGL)
++endif()
++
+ # subdirectories
+ add_subdirectory(Emu)
+ 
+-if (NOT ANDROID)
++if (NOT ANDROID AND NOT PS3_POGUE)
+     add_subdirectory(rpcs3qt)
+ endif()
+ 
+ gen_git_version(${CMAKE_CURRENT_SOURCE_DIR})
+ 
+-if (NOT ANDROID)
++if (NOT ANDROID AND NOT PS3_POGUE)
+     # Build rpcs3_lib
+     add_library(rpcs3_lib STATIC)
+ 
+@@ -178,6 +183,10 @@ if (NOT ANDROID)
+     endif()
+ endif()
+ 
++if (PS3_POGUE)
++    include(${PS3_POGUE}/build.cmake)
++endif()
++
+ # Unit tests
+ if(BUILD_RPCS3_TESTS)
+     find_package(GTest REQUIRED)
+diff --git a/rpcs3/Emu/CMakeLists.txt b/rpcs3/Emu/CMakeLists.txt
+index 88c4d55..64aa11f 100644
+--- a/rpcs3/Emu/CMakeLists.txt
++++ b/rpcs3/Emu/CMakeLists.txt
+@@ -486,7 +486,7 @@ target_sources(rpcs3_emu PRIVATE
+ 	NP/cmrc2_entitlements.cpp
+ 	NP/cmrc2_products.cpp
+ 	NP/cmrc2_util.cpp
+-    NP/generated/np2_structs.pb.cc
++    $<$<NOT:$<BOOL:${PS3_POGUE}>>:NP/generated/np2_structs.pb.cc>
+ )
+ 
+ # Memory
+diff --git a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
+index 7aaa54d..b811e6e 100644
+--- a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
++++ b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
+@@ -289,7 +289,7 @@ bool _sys_rsx_send_event(rsx::context* ctx, u64 data1, u64 event_flags, u64 data
+ 
+ // ---- Event Queue ----
+ 
+-void _sys_rsx_drain_event_queue(rsx::context* ctx, u64 event_flags = umax, u64 wait_timeout_ms = 1000ull)
++void _sys_rsx_drain_event_queue(rsx::context* ctx, u64 event_flags = umax, u64 wait_timeout_ms = 1000ull, bool quiet = false)
+ {
+ 	const auto& driverInfo = *vm::_ptr<RsxDriverInfo>(ctx->fw.driver_info);
+ 	const u32 rsx_queue_id = driverInfo.handler_queue;
+@@ -344,7 +344,7 @@ void _sys_rsx_drain_event_queue(rsx::context* ctx, u64 event_flags = umax, u64 w
+ 		const auto elapsed_ms = (get_system_time() - start_ts) / 1000ull;
+ 		if (elapsed_ms > wait_timeout_ms)
+ 		{
+-			sys_rsx.error("RSX queue appears to be stuck. We have been waiting for %llums already. Aborting wait...", elapsed_ms);
++			(quiet ? sys_rsx.trace : sys_rsx.error)("RSX queue appears to be stuck. We have been waiting for %llums already. Aborting wait...", elapsed_ms);
+ 			break;
+ 		}
+ 	}
+@@ -1256,7 +1256,13 @@ error_code sys_rsx_context_attribute(u32 context_id, u32 package_id, u64 a3, u64
+ 			driverInfo.userCmdParam = intr_cause;
+ 		}
+ 
+-		_sys_rsx_send_event(ctx, 0, SYS_RSX_EVENT_USER_CMD, 0, &lock);
++		if (_sys_rsx_send_event(ctx, 0, SYS_RSX_EVENT_USER_CMD, 0, &lock))
++		{
++			// The console's interrupt is handled long before the RSX has got through what follows. Here the PPU thread may be
++			// late, and games rely on the order: Gran Turismo 6's handler uses the frame that is being drawn, and crashes if
++			// that frame's end was seen first. Not for long, as a handler may itself wait for the RSX.
++			_sys_rsx_drain_event_queue(ctx, SYS_RSX_EVENT_USER_CMD, 50, true);
++		}
+ 		break;
+ 	}
+ 
+diff --git a/rpcs3/Emu/RSX/GL/GLOverlays.cpp b/rpcs3/Emu/RSX/GL/GLOverlays.cpp
+index ed36145..c06d971 100644
+--- a/rpcs3/Emu/RSX/GL/GLOverlays.cpp
++++ b/rpcs3/Emu/RSX/GL/GLOverlays.cpp
+@@ -404,7 +404,7 @@ namespace gl
+ 		    static_cast<u16>(std::min<u32>(viewport.width(), std::numeric_limits<u16>::max())),
+ 		    static_cast<u16>(std::min<u32>(viewport.height(), std::numeric_limits<u16>::max()))
+ 		);
+-		const auto ui_scale = color4f(static_cast<f32>(ui.virtual_width), static_cast<f32>(ui.virtual_height), 1.f, 1.f);
++		const auto ui_scale = color4f(static_cast<f32>(ui.get_virtual_width()), static_cast<f32>(ui.get_virtual_height()), 1.f, 1.f);
+ 		const auto ui_viewport = color4f(static_cast<f32>(viewport.width()), static_cast<f32>(viewport.height()), static_cast<f32>(viewport.x1), static_cast<f32>(viewport.y1));
+ 
+ 		program_handle.uniforms["viewport"] = ui_viewport;
+diff --git a/rpcs3/Emu/RSX/GL/GLPresent.cpp b/rpcs3/Emu/RSX/GL/GLPresent.cpp
+index 4a31d0e..305d310 100644
+--- a/rpcs3/Emu/RSX/GL/GLPresent.cpp
++++ b/rpcs3/Emu/RSX/GL/GLPresent.cpp
+@@ -282,18 +282,19 @@ bool GLGSRender::present_frame(const rsx::display_flip_info_t& info)
+ 
+ 	// Calculate blit coordinates
+ 	areai aspect_ratio;
++	const int picture_top = std::min<int>(rsx::g_picture_top, std::max(height - 1, 0));
+ 	if (!g_cfg.video.stretch_to_display_area)
+ 	{
+-		const sizeu csize(width, height);
++		const sizeu csize(width, height - picture_top); // OpenGL counts from the bottom
+ 		const auto converted = avconfig.aspect_convert_region(size2u{ buffer_width, buffer_height }, csize);
+ 		aspect_ratio = static_cast<areai>(converted);
+ 	}
+ 	else
+ 	{
+-		aspect_ratio = { 0, 0, width, height };
++		aspect_ratio = { 0, 0, width, height - picture_top };
+ 	}
+ 
+-	if (!image_to_flip || aspect_ratio.x1 || aspect_ratio.y1)
++	if (!image_to_flip || aspect_ratio.x1 || aspect_ratio.y1 || picture_top)
+ 	{
+ 		// Clear the window background to opaque black
+ 		gl_state.clear_color(0, 0, 0, 255);
+diff --git a/rpcs3/Emu/RSX/Utils/rsx_utils.cpp b/rpcs3/Emu/RSX/Utils/rsx_utils.cpp
+index 3b4ae4c..41bb744 100644
+--- a/rpcs3/Emu/RSX/Utils/rsx_utils.cpp
++++ b/rpcs3/Emu/RSX/Utils/rsx_utils.cpp
+@@ -212,6 +212,8 @@ namespace rsx
+ 		return static_cast<areau>(static_cast<aread>(area1) * size2d { stretch_x, stretch_y }) + size2u{ area2.x1, area2.y1 };
+ 	}
+ 
++	atomic_t<u32> g_picture_top{0};
++
+ #ifdef TEXTURE_CACHE_DEBUG
+ 	tex_cache_checker_t tex_cache_checker = {};
+ #endif
+diff --git a/rpcs3/Emu/RSX/Utils/rsx_utils.h b/rpcs3/Emu/RSX/Utils/rsx_utils.h
+index d6a07ec..d4d9757 100644
+--- a/rpcs3/Emu/RSX/Utils/rsx_utils.h
++++ b/rpcs3/Emu/RSX/Utils/rsx_utils.h
+@@ -18,6 +18,9 @@ namespace rsx
+ 	using utils::page_end;
+ 	using utils::next_page;
+ 
++	// How many pixels of the window's top the picture leaves free (ps3-pogue's title bar)
++	extern atomic_t<u32> g_picture_top;
++
+ 	using flags64_t = u64;
+ 	using flags32_t = u32;
+ 	using flags16_t = u16;
+diff --git a/rpcs3/Emu/RSX/VK/VKGSRender.cpp b/rpcs3/Emu/RSX/VK/VKGSRender.cpp
+index ed16b44..d4dd727 100644
+--- a/rpcs3/Emu/RSX/VK/VKGSRender.cpp
++++ b/rpcs3/Emu/RSX/VK/VKGSRender.cpp
+@@ -482,6 +482,11 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept
+ 	{
+ 		swapchain_unavailable = true;
+ 	}
++	else
++	{
++		m_swapchain_dims.width = m_swapchain->width();
++		m_swapchain_dims.height = m_swapchain->height();
++	}
+ 
+ 	// create command buffer...
+ 	m_command_buffer_pool.create((*m_device), m_device->get_graphics_queue_family());
+@@ -613,19 +618,6 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept
+ 
+ 	m_shaders_cache = std::make_unique<vk::shader_cache>(*m_prog_buffer, "vulkan", "v1.95");
+ 
+-	for (u32 i = 0; i < m_swapchain->get_swap_image_count(); ++i)
+-	{
+-		const auto target_layout = m_swapchain->get_optimal_present_layout();
+-		const auto target_image = m_swapchain->get_image(i);
+-		VkClearColorValue clear_color{};
+-		VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+-
+-		vk::change_image_layout(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, range);
+-		vkCmdClearColorImage(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear_color, 1, &range);
+-		vk::change_image_layout(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, target_layout, range);
+-
+-	}
+-
+ 	vk::get_overlay_pass<vk::ui_overlay_renderer>()->init(*m_current_command_buffer, m_texture_upload_buffer_ring_info);
+ 
+ 	if (shadermode == shader_mode::async_with_interpreter || shadermode == shader_mode::interpreter_only)
+diff --git a/rpcs3/Emu/RSX/VK/VKGSRender.h b/rpcs3/Emu/RSX/VK/VKGSRender.h
+index 9c82d58..5fa2b0c 100644
+--- a/rpcs3/Emu/RSX/VK/VKGSRender.h
++++ b/rpcs3/Emu/RSX/VK/VKGSRender.h
+@@ -126,6 +126,7 @@ private:
+ 	sizeu m_swapchain_dims{};
+ 	bool swapchain_unavailable = false;
+ 	bool should_reinitialize_swapchain = false;
++	u64 m_unprepared_images = umax;
+ 
+ 	u64 m_last_heap_sync_time = 0;
+ 	u32 m_texbuffer_view_size = 0;
+diff --git a/rpcs3/Emu/RSX/VK/VKPresent.cpp b/rpcs3/Emu/RSX/VK/VKPresent.cpp
+index 2841145..7573dc4 100644
+--- a/rpcs3/Emu/RSX/VK/VKPresent.cpp
++++ b/rpcs3/Emu/RSX/VK/VKPresent.cpp
+@@ -110,6 +110,8 @@ bool VKGSRender::reinitialize_swapchain()
+ 		swapchain_unavailable = true;
+ 		return false;
+ 	}
++	m_swapchain_dims.width = m_swapchain->width();
++	m_swapchain_dims.height = m_swapchain->height();
+ 
+ 	// Re-initialize CPU frame contexts
+ 	m_max_async_frames = m_swapchain->get_swap_image_count();
+@@ -121,18 +123,8 @@ bool VKGSRender::reinitialize_swapchain()
+ 	m_current_queue_index = 0;
+ 	m_current_frame = &m_frame_context_storage[0];
+ 
+-	// Prepare new swapchain images for use
+-	for (u32 i = 0; i < m_swapchain->get_swap_image_count(); ++i)
+-	{
+-		const auto target_layout = m_swapchain->get_optimal_present_layout();
+-		const auto target_image = m_swapchain->get_image(i);
+-		VkClearColorValue clear_color{};
+-		VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+-
+-		vk::change_image_layout(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, range);
+-		vkCmdClearColorImage(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear_color, 1, &range);
+-		vk::change_image_layout(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, target_layout, range);
+-	}
++	// The new images are prepared as each is acquired. Before that they aren't ours: NVIDIA's driver may wait for them forever.
++	m_unprepared_images = umax;
+ 
+ 	// Will have to block until rendering is completed
+ 	vk::fence resize_fence(*m_device);
+@@ -454,7 +446,7 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+ 	}
+ 
+ 	// Check swapchain condition/status
+-	if (!m_swapchain->supports_automatic_wm_reports())
++	// Always: NVIDIA's driver doesn't report every change on X11
+ 	{
+ 		if (m_swapchain_dims.width != m_frame->client_width() + 0u ||
+ 			m_swapchain_dims.height != m_frame->client_height() + 0u)
+@@ -665,14 +657,15 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+ 
+ 	// Calculate output dimensions. Done after swapchain acquisition in case it was recreated.
+ 	areai aspect_ratio;
++	const u32 picture_top = std::min<u32>(rsx::g_picture_top, m_swapchain_dims.height - 1);
+ 	if (!g_cfg.video.stretch_to_display_area)
+ 	{
+-		const auto converted = avconfig.aspect_convert_region({ buffer_width, buffer_height }, m_swapchain_dims);
+-		aspect_ratio = static_cast<areai>(converted);
++		const auto converted = avconfig.aspect_convert_region({ buffer_width, buffer_height }, size2u{ m_swapchain_dims.width, m_swapchain_dims.height - picture_top });
++		aspect_ratio = static_cast<areai>(converted) + size2i{ 0, s32(picture_top) };
+ 	}
+ 	else
+ 	{
+-		aspect_ratio = { 0, 0, s32(m_swapchain_dims.width), s32(m_swapchain_dims.height) };
++		aspect_ratio = { 0, s32(picture_top), s32(m_swapchain_dims.width), s32(m_swapchain_dims.height) };
+ 	}
+ 
+ 	// Blit contents to screen..
+@@ -817,6 +810,16 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+ 	}
+ #endif
+ 
++	if (const u64 bit = 1ull << (m_current_frame->present_image % 64); m_unprepared_images & bit)
++	{
++		// Its first time
++		const VkClearColorValue clear_color{};
++		vk::change_image_layout(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, subresource_range);
++		vkCmdClearColorImage(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear_color, 1, &subresource_range);
++		vk::change_image_layout(*m_current_command_buffer, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, present_layout, subresource_range);
++		m_unprepared_images &= ~bit;
++	}
++
+ 	if (!image_to_flip || aspect_ratio.x1 || aspect_ratio.y1)
+ 	{
+ 		// Clear the window background to black
+diff --git a/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h b/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h
+index aaf8426..2c3c1fc 100644
+--- a/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h
++++ b/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h
+@@ -75,6 +75,10 @@ namespace vk
+ 			return init();
+ 		}
+ 
++		// What the driver gave, which isn't what was asked for while an X11 window is changing its size
++		u32 width() const { return m_width; }
++		u32 height() const { return m_height; }
++
+ 		const vk::render_device& get_device()
+ 		{
+ 			return dev;
+diff --git a/rpcs3/Emu/System.cpp b/rpcs3/Emu/System.cpp
+index 570b9db..23829d7 100644
+--- a/rpcs3/Emu/System.cpp
++++ b/rpcs3/Emu/System.cpp
+@@ -210,6 +210,9 @@ void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* w
+ 	ensure(g_emu_callbacks.call_from_main_thread)(std::move(final_func), wake_up);
+ }
+ 
++// Set by the program around this: called when a game has ended for good
++void (*g_game_ended)() = nullptr;
++
+ void Emulator::BlockingCallFromMainThread(std::function<void()>&& func, bool track_emu_state, std::source_location src_loc) const
+ {
+ 	atomic_t<u32> wake_up = 0;
+@@ -4228,6 +4231,11 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
+ 		// Final termination from main thread (move the last ownership of join thread in order to destroy it)
+ 		CallFromMainThread([join_thread = std::move(join_thread), reset_emu_state, verbose_message, stop_watchdog, init_mtx, allow_autoexit, return_to_big_picture_mode, this]()
+ 		{
++			// Every thread of the game has ended and its files are written. What follows only frees memory,
++			// and a graphics driver can take seconds over it.
++			if (allow_autoexit && !after_kill_callback && !return_to_big_picture_mode && g_game_ended)
++				g_game_ended();
++
+ 			cpu_thread::cleanup();
+ 
+ 			lv2_obj::cleanup();

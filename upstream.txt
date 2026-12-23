@@ -1,0 +1,234 @@
+# Whose source is in upstream/, which is built from as it is, with patches/ over a copy of RPCS3's: a name, where from, and the
+# commit. Under each is what was left out of it, in .gitignore's way of writing: what isn't built, what is for other
+# systems and what isn't free. .git* is left out of all of them, as those files would steer this repository's git.
+# scripts/update-source.sh writes the folder from this file, and the commits here.
+#
+# RPCS3's other submodules aren't here. wolfSSL, protobuf and OpenAL Soft aren't linked, because of their licences; LLVM and SDL
+# come with the container; and curl, FAudio, discord-rpc, OpenXR, GameMode and 7-Zip aren't used on Linux or aren't needed.
+#
+# rpcs3 is v0.0.44
+rpcs3 https://github.com/RPCS3/rpcs3.git 999876cf23b3d20f0670eaf032a50b447ce6f903
+    # git's, other people's servers', editors' and other systems' files
+    /.*
+    /darwin/
+    /git-clang-format
+    /objdump.cpp
+    /pre-commit.readme
+    /scripts/
+    /usertype.dat
+    /config/
+    /CMakePresets.json
+    *.sln
+    *.vcxproj
+    *.vcxproj.filters
+    # tests, RPCS3's own interface and its pictures
+    /rpcs3/Icons/
+    /rpcs3/rpcs3qt/*
+    !/rpcs3/rpcs3qt/localized_emu.h
+    /rpcs3/qt/
+    /rpcs3/tests/
+    /rpcs3/rpcs3.*
+    !/rpcs3/rpcs3.cpp
+    !/rpcs3/rpcs3.h
+    /rpcs3/*.qrc
+    /rpcs3/*.xpm
+    /rpcs3/*.sh
+    /buildfiles/msvc/
+    # other people's pictures and logos
+    /bin/GuiConfigs/
+    # made from protobuf's messages: src/standins makes them another way
+    /rpcs3/Emu/NP/generated/np2_structs.pb.*
+    # its test programs for the console, and its pictures: src/pictures.py draws ours
+    /bin/test/
+    /bin/Icons/
+rpcs3/3rdparty/ffmpeg https://github.com/RPCS3/ffmpeg-core.git 649d9d9353184a17ae78d9df4a6fbbe7456f0428
+    # what it is for: the headers. Its library comes ready-made (scripts/ffmpeg.txt)
+    /lib/
+    /triplets/
+    /src/
+    /ffmpeg-build/
+    /*.sh
+rpcs3/3rdparty/asmjit/asmjit https://github.com/asmjit/asmjit.git 416f7356967c1f66784dc1580fe157f9406d8bff
+    /db/
+    /test/
+    /testing/
+    /asmjit-testing/
+    /tools/
+rpcs3/3rdparty/glslang/glslang https://github.com/KhronosGroup/glslang.git f0bd0257c308b9a26562c1a30c4748a0219cc951
+    # under the Apache License alone, which doesn't go with RPCS3's: src/standins has its own of these two, and nothing uses the others
+    /SPIRV/hex_float.h
+    /SPIRV/bitutils.h
+    *.py
+    /kokoro/
+    /ndk_test/
+    # tests, programs and languages that aren't built
+    /Test/
+    /gtests/
+    /glslang/HLSL/
+    /glslang/OSDependent/Web/
+    /glslang/OSDependent/Windows/
+    /StandAlone/*
+    !/StandAlone/DirStackFileIncluder.h
+    /build_overrides/
+    /Android.mk
+    /BUILD.gn
+    /DEPS
+    /*.json
+    /*.gclient
+rpcs3/3rdparty/zlib/zlib https://github.com/madler/zlib 99623ef7097352da7993ba614161fd6a311e046e
+    /contrib/*/
+    /doc/
+    /examples/
+    /test/
+    /amiga/
+    /msdos/
+    /nintendods/
+    /old/
+    /os400/
+    /qnx/
+    /watcom/
+    /win32/*
+    !/win32/zlib.def
+    /zlib.3*
+rpcs3/3rdparty/hidapi/hidapi https://github.com/libusb/hidapi.git 750c87abb03282a237297052b84522e6bb3c0616
+    /.*
+    # its driver for tests is Microsoft's, under a licence that doesn't go with the GPL
+    /src/tests/
+    /AGENTS.md
+    /GEMINI.md
+    /android/
+    /documentation/
+    /doxygen/
+    /freebsd/
+    /hidtest/
+    /libusb/
+    /m4/
+    /mac/
+    /netbsd/
+    /subprojects/
+    /testgui/
+    /windows/
+rpcs3/3rdparty/pugixml https://github.com/zeux/pugixml.git c8033ce9d039e7f9d134877c363397b3cfe20816
+    /docs/
+    /tests/
+rpcs3/3rdparty/yaml-cpp/yaml-cpp https://github.com/RPCS3/yaml-cpp.git 51a5d623e3fde1f58829a56ba910f1cb33596222
+    /docs/
+    /test/
+    /util/
+rpcs3/3rdparty/libpng/libpng https://github.com/glennrp/libpng.git cd952f49f95bb27154ae77dbb103032d95f6e580
+    /ci/
+    /contrib/
+    /projects/
+    /tests/
+    /*.3
+    /*.5
+    /*.jpg
+    /*.png
+    /CHANGES
+    /aclocal.m4
+    /compile
+    /config.guess
+    /config.sub
+    /configure
+    /configure.ac
+    /depcomp
+    /install-sh
+    /libpng-manual.txt
+    /ltmain.sh
+    /missing
+    /Makefile.*
+    /scripts/autoconf/
+    /scripts/makefile*
+    /loongarch/
+    /mips/
+    /powerpc/
+    /riscv/
+rpcs3/3rdparty/libusb/libusb https://github.com/libusb/libusb.git 87a55632db62c9bdc58cd31d3ccfa673f1bb017f
+    /Xcode/
+    /android/
+    /doc/
+    /examples/
+    /msvc/
+    /tests/
+    /libusb/os/*
+    !/libusb/os/events_posix.*
+    !/libusb/os/linux_*
+    !/libusb/os/threads_posix.*
+rpcs3/3rdparty/cubeb/cubeb https://github.com/mozilla/cubeb.git 484857522c73318c06f18ba0a3e17525fa98c608
+    /docs/
+    /googletest/
+    /test/
+    /tools/
+    /src/android/
+    /src/aaudio/
+    /src/*_android.h
+    /src/cubeb_aaudio.*
+    /src/cubeb_audiounit.*
+    /src/cubeb_opensl.*
+    /src/cubeb_wasapi.*
+    /src/cubeb_winmm.*
+    /src/cubeb-jni*
+rpcs3/3rdparty/SoundTouch/soundtouch https://github.com/RPCS3/soundtouch.git a0fba77b6f9cfbdb71f8bbec58b6ac4e5e3b1097
+    /source/Android-lib/
+    /source/SoundStretch/
+    /source/SoundTouchDLL/
+    /source/csharp-example/
+    /*.html
+rpcs3/3rdparty/miniupnp/miniupnp https://github.com/miniupnp/miniupnp.git d66872e34d9ff83a07f8b71371b13419b2089953
+    /minissdpd/
+    /miniupnpc-*/
+    /miniupnpd/
+    /miniupnpc/java/
+    /miniupnpc/msvc/
+    /miniupnpc/man3/
+rpcs3/3rdparty/rtmidi/rtmidi https://github.com/thestk/rtmidi 7e31b5bfcc9350058fbaf81d62a8eb39dd29c5f7
+    /contrib/
+    /doc/
+    /examples/
+    /msw/
+    /.devcontainer/
+    /tests/*
+    !/tests/*.cmake
+    !/tests/alsahotplug.cpp
+rpcs3/3rdparty/zstd/zstd https://github.com/facebook/zstd 916e8e70b33317d469a41ee837e47317807815c8
+    /build/*
+    !/build/cmake/
+    /contrib/
+    /doc/
+    /examples/
+    /programs/
+    /tests/
+    /zlibWrapper/
+    /lib/dll/
+    /lib/legacy/
+rpcs3/3rdparty/stblib/stb https://github.com/nothings/stb.git 013ac3beddff3dbffafd5177e7972067cd2b5083
+    /*
+    !/LICENSE
+    !/README.md
+    !/stb_image.h
+    !/stb_truetype.h
+rpcs3/3rdparty/fusion/fusion https://github.com/xioTechnologies/Fusion.git 9325424011892abacc0ce42b8bb1a8ae20264b9b
+    # (its build looks for the folder of the examples)
+    /Examples/Python/
+    /Python/
+rpcs3/3rdparty/GPUOpen/VulkanMemoryAllocator https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git 0f1a757da579831283413295cc7f3b47eb521c77
+    /*
+    !/include/
+    !/CMakeLists.txt
+    !/LICENSE.txt
+    !/README.md
+# This copy is under the GNU General Public License, version 2 only, by its author, Geoff Woollams. pogue-overlay itself is under
+# another licence. scripts/pogue-overlay.patch has what that changes in its files, and COPYING is LICENSE here
+pogue-overlay https://github.com/geoffwoollams/pogue-overlay.git 2c1f1b67bf8a076c742dbbb9edf3572282ba9d56
+    /.*
+    /COPYING
+    /COPYING.LIB
+    /README.md
+    # not built
+    /demo/
+    /docker/
+    /examples/
+    /scripts/
+    /tests/
+# The crates pogue-overlay's core/Cargo.lock names, as cargo vendor writes them. Each has its licence with it
+crates https://crates.io pogue-overlay/core/Cargo.lock

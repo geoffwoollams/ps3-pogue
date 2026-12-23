@@ -1,0 +1,2 @@
+x86_64 cb623d6492d405ce2ff1778c960f1f52393efa1df774cb27af8686d33a831354 https://github.com/RPCS3/ffmpeg-core/releases/download/649d9d9/ffmpeg-linux-x64.zip
+aarch64 582094db8919ecec1d0068ff378cfdd58e7e8fe465eaa745122d3ebed3d6b854 https://github.com/RPCS3/ffmpeg-core/releases/download/649d9d9/ffmpeg-linux-arm64.zip

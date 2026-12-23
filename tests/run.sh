@@ -1,0 +1,212 @@
+#!/bin/bash
+# Tests dist/ps3-pogue with small files of its own (tests/files.py): no games, no sound. About a minute.
+# usage: [FIRMWARE=PS3UPDAT.PUP] tests/run.sh    What it made stays in build/tests/ to look at.
+# Without FIRMWARE, the console's software as Sony gives it out, nothing is started and only the rest is tested.
+cd "$(dirname "$0")/.." || exit 1
+. tests/alone.sh
+work=$PWD/build/tests files=$PWD/build/tests/files program=${PS3_POGUE:-$PWD/dist/ps3-pogue/ps3-pogue} failed=0 passed=0
+rm -rf "$work"; mkdir -p "$work"
+python3 tests/files.py "$files" || exit 1
+state() { (cd "$files" && find . -printf '%p %s %T@\0' | sort -z | sha256sum); }
+before=$(state)
+ok() { passed=$((passed + 1)); }
+bad() { failed=$((failed + 1)); echo "FAILED: $1"; }
+same() { [ "$1" = "$2" ] && ok || bad "$3 is $1, not $2"; } # GOT EXPECTED WHAT
+# a value in JSON, of its last line that isn't progress: json FILE EXPRESSION
+json() { python3 -I -c 'import json, sys
+d = json.loads("\n".join(x for x in open(sys.argv[1]) if not x.startswith("{\"progress")))
+print(eval(sys.argv[2]))' "$1" "$2" 2>&1 | tail -1; }
+part() { # NAME: what this part passed and failed, told at the end
+    echo "$passed $failed" > "$work/$1.count"
+}
+finish() { wait; for n in "$@"; do
+    cat "$work/$n.log"; read -r p f < "$work/$n.count" || { p=0 f=1; echo "FAILED: $n stopped"; }
+    passed=$((passed + p)) failed=$((failed + f)); done; }
+# an invisible desktop of its own: gamescope's, or Xvfb's
+quiet() { tests/hidden-desktop.sh "${SCREEN_KIND:-wayland}" "$@"; }
+
+# ---- what is at a path
+info() { # PATH EXPRESSION EXPECTED
+    local out; out=$(mktemp -p "$work")
+    PS3_POGUE_DATA=${DATA:-$work/none} timeout 60 "$program" info "$files/$1" > "$out" 2> /dev/null
+    same "$(json "$out" "$2")" "$3" "info $1: $2"; rm "$out"
+}
+{ passed=0 failed=0
+info folders 'len(d), d[0]["id"], d[0]["name"], d[0]["version"], d[0]["firmware"], d[0]["kind"], d[0]["playable"]' "(1, 'TEST99901', 'Test Game', '01.00', '4.50', 'disc', True)"
+info folders 'd[0]["names"]["de"], d[0]["names"]["en"]' "('Testspiel Zwei', 'Test Game')"
+info folders '[x.split("/")[-2] for x in d[0]["packages"]]' "['PKG00']"
+for each in "" /PS3_GAME /PS3_GAME/USRDIR/EBOOT.BIN; do
+    info "folders/Some Release/TEST99901-[Test Game]$each" 'd[0]["path"].split("/")[-1]' "TEST99901-[Test Game]"
+done
+info strange 'd[0]["path"].split("/")[-1] == "a \"b\" \x27c\x27 ü\n%s"' True
+info "programs/Test Program.elf" 'd[0]["kind"], d[0]["name"], d[0]["id"]' "('program', 'Test Program', '')"
+info packages/game.pkg 'd[0]["kind"], d[0]["id"], d[0]["name"], d[0]["playable"], d[0]["category"]' "('package', 'TEST99902', 'Installed Game', False, 'HG')"
+info broken/no-program 'd[0]["id"], d[0]["playable"]' "('TEST99904', False)"
+"$program" info "$files/folders" --icons "$work/icons" > "$work/icons.json"; same "$(json "$work/icons.json" 'open(d[0]["icon"], "rb").read()[1:4].decode()')" PNG "the icon"
+if [ -d "$files/images" ]; then
+    info "images/Test Game.iso" 'd[0]["id"], d[0]["kind"], d[0]["key"], d[0]["playable"]' "('TEST99901', 'image', 'ok', True)"
+    info images/key 'd[0]["key"], d[0]["playable"]' "('ok', True)"
+    info images/no-key 'd[0]["key"], d[0]["playable"]' "('missing', False)"
+    info images/bad-key 'd[0]["key"], d[0]["playable"]' "('invalid', False)"
+fi
+part info; } > "$work/info.log" 2>&1 &
+{ passed=0 failed=0
+for each in noise.iso:not-playstation noise.pkg:damaged noise.elf:not-playstation noise.self:not-playstation noise.txt:not-playstation \
+    noise.7z:unsupported-image noise.chd:unsupported-image empty.iso:not-playstation empty.pkg:damaged empty.elf:not-playstation \
+    pc.elf:not-playstation cut.pkg:damaged header.pkg:damaged many.pkg:damaged sfo:not-playstation nothing-here.iso:missing; do
+    info "broken/${each%:*}" 'd["error"]["code"]' "${each#*:}"
+done
+info nothing 'd["error"]["code"]' not-playstation
+[ -d "$files/images" ] && info images/cut.iso 'd["error"]["code"] if "error" in d else d[0]["playable"]' False
+"$program" settings > "$work/settings.json"; same "$(json "$work/settings.json" 'all("default" in x for x in d) and len(d) > 8')" True settings
+"$program" controllers > "$work/controllers.json"; same "$(json "$work/controllers.json" 'type(d).__name__')" list controllers
+"$program" version | grep -q "^ps3-pogue .*RPCS3" && ok || bad version
+patches() { # LIST PATH EXPRESSION EXPECTED [--all]
+    local data; data=$(mktemp -d -p "$work"); [ -z "$1" ] || { mkdir "$data/patches"; cp "$files/patches/$1patch.yml" "$data/patches/"; }
+    PS3_POGUE_DATA=$data timeout 60 "$program" patches "$files/$2" ${5:-} > "$data/out" 2> /dev/null
+    same "$(json "$data/out" "$3")" "$4" "patches $1 $2: $3"
+}
+patches "" folders d "[]"
+patches "" "programs/Test Program.elf" d "[]"
+patches "" "" 'd["error"]["code"]' several-games
+patches "" folders/nothing 'd["error"]["code"]' missing
+patches "" broken/noise.iso 'd["error"]["code"]' not-playstation
+for each in not-yaml other-version deep; do patches $each/ folders 'd["error"]["code"]' bad-patches; done
+patches / folders '[x["name"] for x in d]' "['Better Picture', 'Other Picture', 'Speed']"
+patches / folders '[d[0][x] for x in ("description", "author", "version", "for_version", "group", "values")]' "['Makes it \"better\".\\nNeeds nothing.', 'Somebody', '1.1', '01.00', 'Picture', []]"
+patches / folders 'd[2]["for_version"], [(x["name"], x["default"], x["whole"], x.get("min"), x.get("max"), x.get("choices")) for x in d[2]["values"]]' \
+    "(None, [('Shape', 1.5, False, None, None, [{'name': 'Wide', 'value': 2.25}, {'name': 'As it is', 'value': 1.5}]), ('Times', 2, True, 1, 10, None)])"
+patches / folders '[(x["name"], x["for_version"], x["fits"], x["every_game"]) for x in d[3:]]' "[('Newer', '01.05', False, False), ('Of Every Game', None, True, True)]" --all
+patches / packages/game.pkg '[x["name"] for x in d]' "['Better Picture']"
+patches / patches/kinds '[(x["name"], x["kind"]) for x in d]' \
+    "[('21:9 Aspect Ratio Fix', 'widescreen'), ('60FPS Fix', 'frame rate'), ('Bug Fix: Quit to Menu Crash', 'fix'), ('Debug Menu', 'other'), ('Disable Motion Blur', 'picture'), ('Infinite Ammo', 'cheat')]"
+patches / patches/kinds '{x["default"] for x in d}' "{False}"
+patches / patches/rebuilt '[x["name"] for x in d]' "['Of Its Other Processor']"
+patches / patches/rebuilt '[(x["name"], x["fits"]) for x in d]' "[('Of Another Program', False), ('Of Its Other Processor', True), ('Of Every Game', True)]" --all
+patches / patches/unreadable '[x["name"] for x in d]' "['Of Another Program', 'Of Its Other Processor']"
+for each in "" nonsense "launch" "launch --nonsense x" "info a b" "launch $files/folders --set resolution" patches "launch $files/folders --patch-value a=1" "launch $files/folders --patch a --patch-value b"; do
+    # shellcheck disable=SC2086
+    "$program" $each > /dev/null 2>&1; same $? 2 "exit status of '$each'"
+done
+PS3_POGUE_DATA=$work/empty "$program" firmware > "$work/none.json"; same "$(json "$work/none.json" 'd["version"]')" None "no firmware"
+for each in noise.PUP:not-firmware empty.PUP:not-firmware cut.PUP:bad-firmware hash.PUP:bad-firmware; do
+    PS3_POGUE_DATA=$work/empty timeout 60 "$program" firmware "$files/broken/${each%:*}" > "$work/pup.json" 2> /dev/null
+    same "$(json "$work/pup.json" 'd["error"]["code"]')" "${each#*:}" "firmware ${each%:*}"
+done
+part broken; } > "$work/broken.log" 2>&1 &
+wait
+
+# ---- starting programs
+fresh() { # FOLDER: a data folder with the firmware in it, which nothing changes
+    mkdir -p "$1/rpcs3"; [ ! -d "$work/ready" ] || cp -al "$work/ready/rpcs3/dev_flash" "$1/rpcs3/"
+    [ ! -d "$work/ready/cache" ] || cp -a "$work/ready/cache" "$1/"
+}
+# play NAME PATH EXPECTED-STATUS [OPTION...] < SCRIPT, whose @ is the test's own folder
+play() {
+    local name=$1 path=$2 status=$3; shift 3
+    local dir=$work/$name; mkdir -p "$dir"; sed "s#@#$dir/#g" > "$dir/script"
+    [ -n "${DATA:-}" ] || fresh "$dir/data"
+    # so that a slow computer has every picture whole
+    [ "$status" != 0 ] || set -- --set shaders=wait "$@"
+    quiet env HOME="$dir" XDG_CONFIG_HOME="$dir/config" XDG_CACHE_HOME="$dir/cache" SDL_AUDIO_DRIVER=dummy PS3_POGUE_DATA="${DATA:-$dir/data}" PS3_POGUE_SCRIPT="$dir/script" \
+        timeout -k 5 280 "$program" launch "$path" --windowed --progress --set core.Audio/Renderer=Null "$@" > "$dir/out" 2> "$dir/err"
+    same $? "$status" "$name's exit status"
+}
+code() { same "$(json "$work/$1/out" 'd["error"]["code"]')" "$2" "$1's code"; }
+log() { grep -q -- "$2" "${DATA:-$work/$1/data}/log.txt" && ok || bad "$1: no \"$2\" in log.txt"; }
+# how many colours a picture has: a program that draws has many
+drawn() { local n; n=$(python3 -I tests/colours.py "$1" 2>&1); [ "${n:-0}" -gt 20 ] 2> /dev/null && ok || bad "$2: $n colours"; }
+disc="$files/folders/Some Release/TEST99901-[Test Game]"
+
+play_failing() {
+    DATA=$work/empty play no-firmware "$disc" 1 <<< "1 quit"; code no-firmware no-firmware
+    play several "$files" 1 <<< "1 quit"; code several several-games
+    play setting "$disc" 1 --set resolution=99 <<< "1 quit"; code setting bad-setting
+    play setting2 "$disc" 1 --set nothing=1 <<< "1 quit"; code setting2 bad-setting
+    play setting3 "$disc" 1 --set core.Video/Nothing=1 <<< "1 quit"; code setting3 bad-setting
+    play player "$disc" 1 --player keyboard=9 <<< "1 quit"; code player bad-player
+    play script "$disc" 1 <<< "1 nonsense"; code script bad-script
+    play not-installed "$files/packages/game.pkg" 1 <<< "1 quit"; code not-installed not-installed
+    [ -d "$files/images" ] && { play no-key "$files/images/no-key" 1 <<< "1 quit"; code no-key no-key; play bad-key "$files/images/bad-key" 1 <<< "1 quit"; code bad-key bad-key; }
+    # a file where a folder has to be: a folder without write permission is no hindrance inside the hidden desktop
+    fresh "$work/blocked"; rm -rf "$work/blocked/cache"; echo > "$work/blocked/cache"
+    DATA=$work/blocked play folder "$disc" 1 <<< "1 quit"; code folder data-folder
+}
+
+if [ -n "${FIRMWARE:-}" ]; then
+mkdir -p "$work/ready"
+PS3_POGUE_DATA=$work/ready timeout 120 "$program" firmware "$FIRMWARE" --progress > "$work/firmware.json" 2> /dev/null
+same "$(json "$work/firmware.json" 'd["version"][0]')" 4 "the firmware's version"
+grep -c '^{"progress": {"step": "install"' "$work/firmware.json" | { read -r n; [ "$n" -gt 5 ]; } && ok || bad "the firmware's progress"
+
+# once with everything to compile, the console's own modules too: the others start from there
+DATA=$work/ready play program "$files/programs/Test Program.elf" 0 <<< "60 shot @1.png
+240 quit"
+drawn "$work/program/1.png" "a program's picture"
+
+{ passed=0 failed=0
+SCREEN_KIND=x11 play starts "$disc" 0 --title "A Game" <<S
+0 pads 1
+60 shot @1.png
+240 shot @2.png
+245 menu
+260 press down
+275 press down
+290 run $PWD/tests/screen.sh @menu.png
+450 press circle
+490 quit
+S
+drawn "$work/starts/1.png" "the picture"
+cmp -s "$work/starts/1.png" "$work/starts/2.png" && bad "the picture doesn't change" || ok
+drawn "$work/starts/menu.png" "the menu"
+log starts "The game has ended"
+play term "$disc" 0 <<< "60 term"; log term "The game has ended"
+printf 'Video:\n  Write Color Buffers: true\n' > "$work/recommended.yml"
+play recommended "$disc" 0 --recommended "$work/recommended.yml" --set show_fps=on <<< "60 quit"
+grep -q "Write Color Buffers: true" "$work/recommended/data/settings.yml" && ok || bad "the recommended settings"
+# patches: only the chosen ones, and nothing about them keeps a game from starting
+mkdir -p "$work/patched/data/patches"; cp "$files/patches/patch.yml" "$work/patched/data/patches/"
+play patched "$disc" 0 --patch "Better Picture" --patch "Other Picture" --patch "Of Every Game" --patch Speed --patch-value Shape=Wide --patch-value Times=99 --patch-value None=1 --patch Gone <<< "60 shot @1.png
+240 quit"
+drawn "$work/patched/1.png" "a patched game's picture"
+applied() { grep "PAT: Applied patch" "$work/patched/data/log.txt" | grep -o "description='[^']*'" | sort | tr '\n' ' '; }
+same "$(applied)" "description='Better Picture' description='Speed' " "the patches applied"
+log patched "key='Shape', value=2.25"; log patched "key='Times', value=0x2=2"
+log patched 'can.t have Times=99'; log patched 'can.t have None=1'; log patched 'There is no patch "Gone"'; log patched '"Other Picture" is left out'
+DATA=$work/patched/data play unpatched "$disc" 0 <<< "60 quit"; same "$(applied)" "" "the patches applied without --patch"
+echo "Version: 1.2" > "$work/patched/data/patches/patch.yml"
+DATA=$work/patched/data play listless "$disc" 0 --patch "Better Picture" <<< "60 quit"; same "$(applied)" "" "the patches applied without a list"
+part one; } > "$work/one.log" 2>&1 &
+{ passed=0 failed=0
+[ -d "$files/images" ] && { play image "$files/images/key" 0 <<< "60 shot @1.png
+240 quit"; drawn "$work/image/1.png" "an encrypted image's picture"; }
+play crash "$disc" 1 <<< "60 crash"; code crash crashed
+# the same data folder twice
+fresh "$work/twice"
+DATA=$work/twice play twice-1 "$disc" 0 <<< "600 quit" & sleep 5
+DATA=$work/twice play twice-2 "$disc" 1 <<< "1 quit"; code twice-2 already-running; wait $!
+part two; } > "$work/two.log" 2>&1 &
+{ passed=0 failed=0
+play_failing
+fresh "$work/packages/data"
+install() { PS3_POGUE_DATA=$work/packages/data timeout 60 "$program" install "$files/packages/$1.pkg" > "$work/packages/$1.json" 2> /dev/null; same "$(json "$work/packages/$1.json" "$2")" "$3" "installing $1"; }
+install game 'd["installed"][0]["id"], d["installed"][0]["version"]' "('TEST99902', '01.00')"
+DATA=$work/packages/data info packages/game.pkg 'd[0]["playable"], d[0]["id"]' "(True, 'TEST99902')"
+install late 'd["error"]["code"]' wrong-version
+install update 'd["installed"][0]["version"]' 01.05
+DATA=$work/packages/data info packages/game.pkg 'd[0]["version"], d[0]["update"]' "('01.00', '01.05')"
+mkdir "$work/packages/data/patches"; cp "$files/patches/patch.yml" "$work/packages/data/patches/"
+PS3_POGUE_DATA=$work/packages/data "$program" patches "$files/packages/game.pkg" > "$work/packages/patches.json"
+same "$(json "$work/packages/patches.json" '[(x["name"], x["for_version"]) for x in d]')" "[('Better Picture', None), ('Newer', '01.05')]" "patches for the installed update"
+install escape 'd["error"]["code"]' install-failed
+[ -z "$(find "$work" -name escaped.txt)" ] && ok || bad "a package wrote outside its folder"
+DATA=$work/packages/data play installed "$files/packages/game.pkg" 0 <<< "60 shot @1.png
+240 quit"; drawn "$work/installed/1.png" "an installed game's picture"
+part three; } > "$work/three.log" 2>&1 &
+finish info broken one two three
+# nothing went to RPCS3's own folders
+[ -z "$(find "$work"/*/{.config,.cache,config}/rpcs3 2> /dev/null | head -1)" ] && ok || bad "RPCS3's own folders were used"
+else finish info broken; echo "no FIRMWARE given: nothing was started"; fi
+same "$(state)" "$before" "what is beside the games"
+echo "$passed passed, $failed failed"
+[ "$failed" = 0 ]

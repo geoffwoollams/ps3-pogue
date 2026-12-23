@@ -1,0 +1,8 @@
+pogue-overlay
+Copyright (C) 2026 Geoff Woollams
+https://github.com/geoffwoollams/pogue-overlay
+
+This copy of pogue-overlay is part of ps3-pogue, and is licensed with it under the GNU General Public License, version 2
+only (COPYING), because RPCS3, which ps3-pogue is built around, is under that licence. This is the only copy that is.
+pogue-overlay itself, at the address above, is under the GNU Lesser General Public License, version 3 or later, with an
+attribution that must be kept. What it includes from others keeps its own licences (THIRD-PARTY.md).

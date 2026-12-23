@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""ps3-pogue's commands around RPCS3's own AppImage, unmodified. For when our build can't be used: it has no menu and no title
+bar, and RPCS3 draws its own loading pictures.
+
+PS3_POGUE_RPCS3 names the AppImage, or the AppRun of one that was unpacked."""
+import fcntl, json, os, re, signal, struct, subprocess, sys
+from pathlib import Path
+
+DATA = Path(os.environ.get("PS3_POGUE_DATA") or Path.home() / ".local/share/ps3-pogue").absolute()
+USAGE = "usage: ps3-pogue info PATH | firmware [PATH] | launch PATH [--windowed] [--set core.SECTION/NAME=VALUE]... | version"
+
+
+def fail(code, message):
+    print(json.dumps({"error": {"code": code, "message": message}}))
+    sys.exit(1)
+
+
+def usage():
+    print(USAGE, file=sys.stderr)
+    sys.exit(2)
+
+
+def rpcs3():
+    program = os.environ.get("PS3_POGUE_RPCS3") or next(map(str, Path(__file__).parent.glob("rpcs3*.AppImage")), None)
+    if not program or not os.access(program, os.X_OK):
+        fail("core-failed", "RPCS3's AppImage isn't there")
+    return program
+
+
+def environment():
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_CONFIG_HOME", "XDG_CACHE_HOME"))}
+    env.update(XDG_CONFIG_HOME=str(DATA / "config"), XDG_CACHE_HOME=str(DATA / "cache"))
+    return env
+
+
+def lock():
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        file = open(DATA / "lock", "w")
+    except OSError as e:
+        fail("data-folder", f"nothing can be written in {DATA}: {e.strerror}")
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fail("already-running", "another PlayStation 3 game is running")
+    return file
+
+
+def version():
+    try:
+        text = (DATA / "config/rpcs3/dev_flash/vsh/etc/version.txt").read_text()
+    except OSError:
+        return None
+    found = re.search(r"release:0*(\d+\.\d\d)", text)
+    return found and found[1]
+
+
+def sfo(path):
+    data = path.read_bytes()[:1 << 20]
+    if data[:4] != b"\0PSF":
+        return {}
+    keys, values, count = struct.unpack_from("<III", data, 8)
+    result = {}
+    try:
+        for i in range(min(count, 1000)):
+            key, kind, size, _, value = struct.unpack_from("<HHIII", data, 20 + i * 16)
+            name = data[keys + key:data.index(b"\0", keys + key)].decode("ascii", "replace")
+            raw = data[values + value:values + value + size]
+            result[name] = struct.unpack("<I", raw)[0] if kind == 0x404 else raw.split(b"\0")[0].decode("utf-8", "replace")
+    except (struct.error, ValueError):
+        pass
+    return result
+
+
+def games(path):
+    if not path.exists():
+        fail("missing", f"{path} isn't there")
+    found = []
+    for folder, names, files in os.walk(path):
+        depth = len(Path(folder).relative_to(path).parts)
+        if "PS3_GAME" in names and (Path(folder) / "PS3_GAME/PARAM.SFO").is_file():
+            about = sfo(Path(folder) / "PS3_GAME/PARAM.SFO")
+            found.append({"path": folder, "name": about.get("TITLE", ""), "id": about.get("TITLE_ID", ""),
+                          "version": about.get("APP_VER") or about.get("VERSION", ""), "kind": "disc"})
+            names.clear()
+        elif depth >= 6:
+            names.clear()
+    return found
+
+
+def firmware(path):
+    env, file = environment(), lock()
+    subprocess.run([rpcs3(), "--headless", "--installfw", path], env=env, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    # RPCS3 crashes while it ends, so its exit status says nothing
+    log = DATA / "cache/rpcs3/RPCS3.log"
+    if "Successfully installed PS3 firmware" not in (log.read_text(errors="replace") if log.exists() else ""):
+        fail("bad-firmware", "this isn't a PlayStation 3 firmware file, or it is damaged")
+    del file
+
+
+def launch(path, settings):
+    found = games(path)
+    if len(found) != 1:
+        fail("several-games" if found else "not-playstation", f"{len(found)} games at {path}")
+    if not version():
+        fail("no-firmware", "the PlayStation 3 firmware isn't installed")
+    file = lock()
+    command = [rpcs3(), "--no-gui"]
+    if settings:
+        lines = {}
+        for section, name, value in settings:
+            lines.setdefault(section, []).append(f"  {name}: {value}\n")
+        config = DATA / "config.yml"
+        config.write_text("".join(f"{section}:\n" + "".join(l) for section, l in lines.items()))
+        command += ["--config", str(config)]
+    game = subprocess.Popen(command + [found[0]["path"]], env=environment(), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def end(*_):
+        game.terminate()
+        signal.alarm(7)
+    signal.signal(signal.SIGTERM, end)
+    signal.signal(signal.SIGINT, end)
+    signal.signal(signal.SIGALRM, lambda *_: game.kill())
+    game.wait()
+    del file
+
+
+def main(args):
+    command, rest = (args[0], args[1:]) if args else usage()
+    if command == "version" and not rest:
+        print("ps3-pogue fallback")
+    elif command == "info" and len(rest) == 1:
+        print(json.dumps(games(Path(rest[0]).absolute()), indent=2, ensure_ascii=False))
+    elif command == "firmware" and len(rest) <= 1:
+        if rest:
+            if not Path(rest[0]).is_file():
+                fail("missing", f"{rest[0]} isn't there")
+            firmware(str(Path(rest[0]).absolute()))
+        print(json.dumps({"version": version()}))
+    elif command == "launch" and rest:
+        path, settings = Path(rest.pop(0)).absolute(), []
+        while rest:
+            option = rest.pop(0)
+            if option == "--windowed":
+                continue
+            value = rest.pop(0) if rest else usage()
+            if option == "--set":
+                match = re.fullmatch(r"core\.([^/=]+)/([^=\n]+)=([^\n]*)", value) or fail("bad-setting", f"{value} isn't a setting")
+                settings.append(match.groups())
+            elif option not in ("--title", "--player"):
+                usage()
+        launch(path, settings)
+    else:
+        usage()
+
+
+main(sys.argv[1:])

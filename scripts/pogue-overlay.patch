@@ -1,0 +1,290 @@
+diff --git a/NOTICE b/NOTICE
+index 92531e7..659a6de 100644
+--- a/NOTICE
++++ b/NOTICE
+@@ -2,22 +2,7 @@ pogue-overlay
+ Copyright (C) 2026 Geoff Woollams
+ https://github.com/geoffwoollams/pogue-overlay
+ 
+-pogue-overlay is licensed under the GNU Lesser General Public License, version 3 or (at your option) any later version
+-(COPYING.LIB, which incorporates the GNU General Public License version 3 in COPYING). What it includes from others keeps
+-its own licences (THIRD-PARTY.md).
+-
+-Additional term (section 7(b) of the GNU General Public License version 3, which also applies to the GNU Lesser
+-General Public License version 3 through its section 1): the following attribution must be preserved in every
+-copy and every modified version of the work covered by those licences, and in any work based on it:
+-
+-    Based on pogue-overlay by Geoff Woollams, https://github.com/geoffwoollams/pogue-overlay
+-
+-It must be kept
+-  - in source form: in this NOTICE file, or in a file of the same purpose at the top of the distributed source;
+-  - in object code (built binaries, archives, packages): in the documentation or licence files that are
+-    distributed with it;
+-  - in a program with an interactive user interface that displays Appropriate Legal Notices (an About box, say):
+-    among those notices.
+-
+-Modified versions must be marked as changed, and must not misrepresent that they are the original work
+-(section 7(c) of the GNU General Public License version 3).
++This copy of pogue-overlay is part of ps3-pogue, and is licensed with it under the GNU General Public License, version 2
++only (COPYING), because RPCS3, which ps3-pogue is built around, is under that licence. This is the only copy that is.
++pogue-overlay itself, at the address above, is under the GNU Lesser General Public License, version 3 or later, with an
++attribution that must be kept. What it includes from others keeps its own licences (THIRD-PARTY.md).
+diff --git a/THIRD-PARTY.md b/THIRD-PARTY.md
+index e85f659..4eaabf1 100644
+--- a/THIRD-PARTY.md
++++ b/THIRD-PARTY.md
+@@ -1,6 +1,6 @@
+ # What is in pogue-overlay that others made
+ 
+-Made by `scripts/licences.py`. pogue-overlay itself is under LGPL-3.0-or-later (COPYING.LIB) with the term in NOTICE. Everything here may be
++Made by `scripts/licences.py`. pogue-overlay itself is under GPL-2.0-only (COPYING) in this copy, which is for ps3-pogue. Everything here may be
+ combined with GPL-2.0-only programs. A program that has the overlay in it passes these notices on.
+ 
+ | Crate | Version | Its licence | Used under | |
+diff --git a/core/Cargo.toml b/core/Cargo.toml
+index 16be3ab..2973427 100644
+--- a/core/Cargo.toml
++++ b/core/Cargo.toml
+@@ -2,7 +2,7 @@
+ name = "pogue-overlay"
+ version = "0.1.0"
+ edition = "2021"
+-license = "LGPL-3.0-or-later"
++license = "GPL-2.0-only"
+ description = "An in-game menu and title bar for game runners, drawn into plain pixels"
+ publish = false
+ 
+diff --git a/core/src/bar.rs b/core/src/bar.rs
+index 31a91ae..e65228c 100644
+--- a/core/src/bar.rs
++++ b/core/src/bar.rs
+@@ -1,5 +1,5 @@
+ //! The title bar. Its sizes, colours and timings are those of wine-pogue's (dlls/twinapi.appcore/core_gen.c,
+-//! LGPL-3.0-or-later), in units of the display's scale.
++//! by the same author), in units of the display's scale.
+ 
+ use crate::draw::{Canvas, Picture, Rect};
+ use crate::text::{Align, Fonts, Style};
+diff --git a/core/src/draw.rs b/core/src/draw.rs
+index be28fe4..6871f73 100644
+--- a/core/src/draw.rs
++++ b/core/src/draw.rs
+@@ -1,5 +1,5 @@
+ //! Drawing into premultiplied ARGB pixels. The shapes, sizes and colours are those of wine-pogue's in-game menu
+-//! (programs/pogueoverlay/main.c, LGPL-3.0-or-later).
++//! (programs/pogueoverlay/main.c, by the same author).
+ 
+ use std::sync::atomic::{AtomicU32, Ordering};
+ 
+diff --git a/core/src/menu.rs b/core/src/menu.rs
+index 252635c..9e8c917 100644
+--- a/core/src/menu.rs
++++ b/core/src/menu.rs
+@@ -1,5 +1,5 @@
+ //! The in-game menu: its pages, and how they are drawn. Sizes are in units of 1/720 of the picture's height, as in
+-//! wine-pogue's (programs/pogueoverlay/main.c, LGPL-3.0-or-later), which the look, wording and timings are from.
++//! wine-pogue's (programs/pogueoverlay/main.c, by the same author), which the look, wording and timings are from.
+ 
+ use crate::clock::Clock;
+ use crate::draw::{over, premultiply, Canvas, Picture, Point, Rect};
+diff --git a/core/src/overlay.rs b/core/src/overlay.rs
+index e9e4390..58edd72 100644
+--- a/core/src/overlay.rs
++++ b/core/src/overlay.rs
+@@ -1,5 +1,5 @@
+ //! The whole overlay: takes a host's events, keeps the menu's and the bar's from the game, and says what the host has to
+-//! do. The rules for controllers and for Steam's keys are wine-pogue's (programs/pogueoverlay/main.c, LGPL-3.0-or-later).
++//! do. The rules for controllers and for Steam's keys are wine-pogue's (programs/pogueoverlay/main.c, by the same author).
+ 
+ use std::collections::{BTreeSet, VecDeque};
+ use std::path::PathBuf;
+diff --git a/i18n/de.po b/i18n/de.po
+index 03a668a..0c15952 100644
+--- a/i18n/de.po
++++ b/i18n/de.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in German.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: de\n"
+diff --git a/i18n/en-x-pirate.po b/i18n/en-x-pirate.po
+index a980a57..e4c1f54 100644
+--- a/i18n/en-x-pirate.po
++++ b/i18n/en-x-pirate.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Pirate English.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: en-x-pirate\n"
+diff --git a/i18n/es.po b/i18n/es.po
+index 01f17c2..90bbe7d 100644
+--- a/i18n/es.po
++++ b/i18n/es.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Spanish.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: es\n"
+diff --git a/i18n/fr.po b/i18n/fr.po
+index 1f0dc0d..64d6f7e 100644
+--- a/i18n/fr.po
++++ b/i18n/fr.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in French.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: fr\n"
+diff --git a/i18n/it.po b/i18n/it.po
+index 9d718dc..0743d65 100644
+--- a/i18n/it.po
++++ b/i18n/it.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Italian.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: it\n"
+diff --git a/i18n/ja.po b/i18n/ja.po
+index df8a3ba..4bb4375 100644
+--- a/i18n/ja.po
++++ b/i18n/ja.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Japanese.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: ja\n"
+diff --git a/i18n/ko.po b/i18n/ko.po
+index 8b1aae9..44e25d0 100644
+--- a/i18n/ko.po
++++ b/i18n/ko.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Korean.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: ko\n"
+diff --git a/i18n/mi.po b/i18n/mi.po
+index 8bd1781..46f25d9 100644
+--- a/i18n/mi.po
++++ b/i18n/mi.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Māori.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: mi\n"
+diff --git a/i18n/pl.po b/i18n/pl.po
+index 7aab42a..c75fef2 100644
+--- a/i18n/pl.po
++++ b/i18n/pl.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Polish.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: pl\n"
+diff --git a/i18n/pt-BR.po b/i18n/pt-BR.po
+index b5e1826..09d3c3c 100644
+--- a/i18n/pt-BR.po
++++ b/i18n/pt-BR.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Portuguese (Brazil).
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: pt-BR\n"
+diff --git a/i18n/ru.po b/i18n/ru.po
+index c9a4bbe..649edab 100644
+--- a/i18n/ru.po
++++ b/i18n/ru.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Russian.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: ru\n"
+diff --git a/i18n/tr.po b/i18n/tr.po
+index 60cc641..4163a50 100644
+--- a/i18n/tr.po
++++ b/i18n/tr.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Turkish.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: tr\n"
+diff --git a/i18n/uk.po b/i18n/uk.po
+index 7fab9e0..8e0ec40 100644
+--- a/i18n/uk.po
++++ b/i18n/uk.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Ukrainian.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: uk\n"
+diff --git a/i18n/zh-CN.po b/i18n/zh-CN.po
+index 2a421f9..23f96ad 100644
+--- a/i18n/zh-CN.po
++++ b/i18n/zh-CN.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Chinese (Simplified).
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: zh-CN\n"
+diff --git a/include/pogue_overlay.h b/include/pogue_overlay.h
+index 04aa089..6415ccc 100644
+--- a/include/pogue_overlay.h
++++ b/include/pogue_overlay.h
+@@ -9,7 +9,7 @@
+  * - A function that returns "whether it is the overlay's" returns true if the game must not see the event.
+  * - A null overlay is allowed everywhere: it does nothing, and everything is the game's.
+  *
+- * LGPL-3.0-or-later. */
++ * GPL-2.0-only. */
+ #ifndef POGUE_OVERLAY_H
+ #define POGUE_OVERLAY_H
+ 
+diff --git a/sdl3/pogue_overlay_sdl3.c b/sdl3/pogue_overlay_sdl3.c
+index 61cd1c4..daea867 100644
+--- a/sdl3/pogue_overlay_sdl3.c
++++ b/sdl3/pogue_overlay_sdl3.c
+@@ -1,4 +1,4 @@
+-/* LGPL-3.0-or-later. The bar's behaviour is wine-pogue's; SDL moves and resizes the window. */
++/* GPL-2.0-only. The bar's behaviour is wine-pogue's; SDL moves and resizes the window. */
+ #include "pogue_overlay_sdl3.h"
+ 
+ #define MOST_PADS 16
+diff --git a/sdl3/pogue_overlay_sdl3.h b/sdl3/pogue_overlay_sdl3.h
+index de06f1d..c057ca0 100644
+--- a/sdl3/pogue_overlay_sdl3.h
++++ b/sdl3/pogue_overlay_sdl3.h
+@@ -10,7 +10,7 @@
+  *         while (pogue_overlay_sdl3_next_action(helper, &action)) pause, save, quit...
+  *         draw the game in pogue_overlay_picture_rect, then pogue_overlay_layers
+  *
+- * Call it from the thread that handles the window's events. LGPL-3.0-or-later. */
++ * Call it from the thread that handles the window's events. GPL-2.0-only. */
+ #ifndef POGUE_OVERLAY_SDL3_H
+ #define POGUE_OVERLAY_SDL3_H
+ 
