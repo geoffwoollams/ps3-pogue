@@ -306,10 +306,10 @@ index 55ff94e..9cdd7a7 100644
  if(BUILD_RPCS3_TESTS)
      find_package(GTest REQUIRED)
 diff --git a/rpcs3/Emu/CMakeLists.txt b/rpcs3/Emu/CMakeLists.txt
-index 88c4d55..1603a46 100644
+index 88c4d55..0be781c 100644
 --- a/rpcs3/Emu/CMakeLists.txt
 +++ b/rpcs3/Emu/CMakeLists.txt
-@@ -486,8 +486,12 @@ target_sources(rpcs3_emu PRIVATE
+@@ -486,8 +486,13 @@ target_sources(rpcs3_emu PRIVATE
  	NP/cmrc2_entitlements.cpp
  	NP/cmrc2_products.cpp
  	NP/cmrc2_util.cpp
@@ -317,7 +317,8 @@ index 88c4d55..1603a46 100644
 +    $<$<NOT:$<BOOL:${PS3_POGUE}>>:NP/generated/np2_structs.pb.cc>
  )
 +if (PS3_POGUE)
-+	set_source_files_properties(NP/ip_address.cpp NP/np_handler.cpp Cell/PPUModule.cpp Cell/lv2/sys_net/lv2_socket_native.cpp Cell/lv2/sys_net/nt_p2p_port.cpp
++	set_source_files_properties(Cell/Modules/cellSysutil.cpp Cell/Modules/cellUserInfo.cpp Cell/Modules/sceNp.cpp RSX/Overlays/overlay_user_list_dialog.cpp
++		NP/ip_address.cpp NP/np_handler.cpp Cell/PPUModule.cpp Cell/lv2/sys_net/lv2_socket_native.cpp Cell/lv2/sys_net/nt_p2p_port.cpp
 +		PROPERTIES INCLUDE_DIRECTORIES ${PS3_POGUE}/core)
 +endif()
  
@@ -356,6 +357,88 @@ index f6b2967..e6e8c67 100644
 +	result->result = connected ? 0 : CELL_NET_CTL_ERROR_DIALOG_CANCELED;
  
  	sysutil_send_system_cmd(CELL_SYSUTIL_NET_CTL_NETSTART_UNLOADED, 0);
+ 	return CELL_OK;
+diff --git a/rpcs3/Emu/Cell/Modules/cellSysutil.cpp b/rpcs3/Emu/Cell/Modules/cellSysutil.cpp
+index cd7aeb4..b3d4104 100644
+--- a/rpcs3/Emu/Cell/Modules/cellSysutil.cpp
++++ b/rpcs3/Emu/Cell/Modules/cellSysutil.cpp
+@@ -13,6 +13,7 @@
+ #include "Emu/savestate_utils.hpp"
+ #include "cellSysutil.h"
+ #include "sysPrxForUser.h"
++#include "lan.h"
+ 
+ #include "Utilities/StrUtil.h"
+ #include "Utilities/lockless.h"
+@@ -629,7 +630,7 @@ error_code cellSysutilGetSystemParamString(CellSysutilParamId id, vm::ptr<char>
+ 	case CELL_SYSUTIL_SYSTEMPARAM_ID_NICKNAME:
+ 	{
+ 		copy_size = CELL_SYSUTIL_SYSTEMPARAM_NICKNAME_SIZE;
+-		param_str = g_cfg.sys.system_name.to_string();
++		param_str = lan::player_name();
+ 		break;
+ 	}
+ 
+@@ -643,8 +644,7 @@ error_code cellSysutilGetSystemParamString(CellSysutilParamId id, vm::ptr<char>
+ 		}
+ 		else
+ 		{
+-			// Read current username
+-			param_str = username.to_string();
++			param_str = lan::player_name();
+ 		}
+ 
+ 		copy_size = CELL_SYSUTIL_SYSTEMPARAM_CURRENT_USERNAME_SIZE;
+diff --git a/rpcs3/Emu/Cell/Modules/cellUserInfo.cpp b/rpcs3/Emu/Cell/Modules/cellUserInfo.cpp
+index 1f5e9ad..22012cb 100644
+--- a/rpcs3/Emu/Cell/Modules/cellUserInfo.cpp
++++ b/rpcs3/Emu/Cell/Modules/cellUserInfo.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include "Utilities/StrUtil.h"
+ #include "cellSysutil.h"
++#include "lan.h"
+ 
+ LOG_CHANNEL(cellUserInfo);
+ 
+@@ -27,7 +28,7 @@ std::string get_username(const u32 user_id)
+ 
+ 	if (const fs::file file{rpcs3::utils::get_hdd0_dir() + fmt::format("home/%08d/localusername", user_id)})
+ 	{
+-		username = file.to_string();
++		username = user_id == Emu.GetUsrId() ? lan::player_name() : file.to_string();
+ 		username.resize(CELL_USERINFO_USERNAME_SIZE); // TODO: investigate
+ 	}
+ 
+@@ -101,7 +102,7 @@ error_code cellUserInfoGetStat(u32 id, vm::ptr<CellUserInfoUserStat> stat)
+ 	if (stat)
+ 	{
+ 		stat->id = id;
+-		strcpy_trunc(stat->name, f.to_string());
++		strcpy_trunc(stat->name, id == Emu.GetUsrId() ? lan::player_name() : f.to_string());
+ 	}
+ 
+ 	return CELL_OK;
+diff --git a/rpcs3/Emu/Cell/Modules/sceNp.cpp b/rpcs3/Emu/Cell/Modules/sceNp.cpp
+index c60a080..4276a77 100644
+--- a/rpcs3/Emu/Cell/Modules/sceNp.cpp
++++ b/rpcs3/Emu/Cell/Modules/sceNp.cpp
+@@ -6,6 +6,7 @@
+ #include "Utilities/StrUtil.h"
+ 
+ #include "sysPrxForUser.h"
++#include "lan.h"
+ #include "Emu/IdManager.h"
+ #include "Crypto/unedat.h"
+ #include "Crypto/unself.h"
+@@ -4284,7 +4285,7 @@ error_code sceNpManagerGetCachedInfo(CellSysutilUserId userId, vm::ptr<SceNpMana
+ 	param->size = sizeof(SceNpManagerCacheParam);
+ 	param->onlineId = nph.get_online_id();
+ 	param->npId = nph.get_npid();
+-	param->onlineName = nph.get_online_name();
++	np::string_to_online_name(lan::player_name(), param->onlineName);
+ 	param->avatarUrl = nph.get_avatar_url();
+ 
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/PPUModule.cpp b/rpcs3/Emu/Cell/PPUModule.cpp
 index 1ff5784..bc706b9 100644
@@ -1057,6 +1140,27 @@ index 4a31d0e..305d310 100644
  	{
  		// Clear the window background to opaque black
  		gl_state.clear_color(0, 0, 0, 255);
+diff --git a/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp b/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp
+index 7eac3f0..8ef5478 100644
+--- a/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp
++++ b/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp
+@@ -1,6 +1,7 @@
+ #include "stdafx.h"
+ #include "overlay_manager.h"
+ #include "overlay_user_list_dialog.h"
++#include "lan.h"
+ #include "Emu/system_utils.hpp"
+ #include "Emu/System.h"
+ #include "Emu/NP/np_avatar.h"
+@@ -206,7 +207,7 @@ namespace rsx
+ 
+ 					// The avatar chosen in the User Manager, or the default VSH user icon
+ 					const std::vector<u8> avatar_png = np::avatar::get_user_image(user_id, SCE_NP_AVATAR_SIZE_LARGE);
+-					const std::string username = file.to_string();
++					const std::string username = id == Emu.GetUsrId() ? lan::player_name() : file.to_string();
+ 					std::unique_ptr<overlay_element> entry = std::make_unique<user_list_entry>(username, user_id, avatar_png);
+ 					entries.emplace_back(std::move(entry));
+ 					m_entry_ids.emplace_back(id);
 diff --git a/rpcs3/Emu/RSX/Utils/rsx_utils.cpp b/rpcs3/Emu/RSX/Utils/rsx_utils.cpp
 index 3b4ae4c..41bb744 100644
 --- a/rpcs3/Emu/RSX/Utils/rsx_utils.cpp

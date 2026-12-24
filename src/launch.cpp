@@ -103,7 +103,7 @@ namespace
 			core_settings(m_options, cards, 1080);
 
 			// Others in the network have to be able to tell this console from theirs
-			const lan::Console console = lan::start(setting(m_options, "lan_play") == "on", data_folder(), setting(m_options, "lan_peers"));
+			const lan::Console console = lan::start(setting(m_options, "lan_play") == "on", data_folder(), setting(m_options, "lan_peers"), setting(m_options, "player_name"));
 			m_options.core.insert(m_options.core.begin(), {{"System/Console PSID", fmt::format("0x%016x%016x", static_cast<u64>(console.id >> 64), static_cast<u64>(console.id))}, {"System/System Name", console.name}});
 
 			if (m_options.title.empty())

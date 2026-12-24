@@ -11,7 +11,7 @@ set(POGUE_OVERLAY_DEMO OFF CACHE BOOL "" FORCE)
 add_subdirectory(${PS3_POGUE_OVERLAY} pogue-overlay)
 
 file(GLOB sources CONFIGURE_DEPENDS ${here}/*.cpp)
-add_executable(ps3-pogue ${sources}
+add_executable(ps3-pogue ${sources} ${here}/names.c
     ${root}/rpcs3_version.cpp
     ${root}/stdafx.cpp
     ${root}/Input/product_info.cpp
@@ -20,6 +20,9 @@ add_executable(ps3-pogue ${sources}
     ${root}/Input/ps_move_tracker.cpp)
 target_include_directories(ps3-pogue PRIVATE ${here} ${root} ${CMAKE_SOURCE_DIR})
 target_compile_definitions(ps3-pogue PRIVATE PS3_POGUE_VERSION="${PS3_POGUE_VERSION}")
+# The list becomes part of the program as it is
+set_source_files_properties(${here}/names.c PROPERTIES COMPILE_DEFINITIONS "NAMES_LIST=\"${here}/player_names.txt\"" COMPILE_OPTIONS -fno-lto
+    OBJECT_DEPENDS ${here}/player_names.txt)
 target_link_libraries(ps3-pogue PRIVATE rpcs3_emu pogue-overlay-sdl3
     3rdparty::zlib 3rdparty::libcurl 3rdparty::yaml-cpp 3rdparty::fusion X11::X11 rt ${CMAKE_DL_LIBS})
 target_link_options(ps3-pogue PRIVATE -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,--as-needed)

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Makes small PlayStation 3 programs that use the console's network and nothing else: usage: net.py FOLDER
 Each is a list of the console's system calls, and writes what they answered to /dev_hdd0/tmp/net.bin.
-With "read FILE", prints that as a list. With "attack ADDRESS", is another console in the network that means no good."""
+With "read FILE", prints that as a list, and with "names FILE" what the program "names" was told. With "attack ADDRESS", is another console in the network that means no good."""
 import json, os, socket, struct, sys, time
+import draw
 
 CODE, DATA = 0x10000, 0x30000
 SOCKET, BIND, CONNECT, ACCEPT, LISTEN, RECV, SEND, OPTION, CLOSE, NAME = 713, 701, 702, 700, 706, 707, 710, 711, 714, 704
@@ -217,6 +218,42 @@ def quiet():
     return p
 
 
+TURNS, NAMES = 15, 0x200
+
+
+def names():
+    """Asks the console every second what the player is called, everywhere it says so"""
+    p = draw.Program()
+    p.free = NAMES * (TURNS + 1)
+    imports = p.libraries({"cellSysutil": {"text": 0x938013a0}, "cellUserInfo": {"user": 0x2b761140}, "sceNp": {"start": 0xbd28fdbf, "cached": 0x4b9efb7a}})
+    start, path, file = p.start(imports), p.put(b"/dev_hdd0/tmp/net.bin\0"), p.put(bytes(16))
+    p.code.append(0xf821ff01)  # some of the stack
+    p.call("start", 0x20000, draw.DATA)
+    for turn in range(TURNS):
+        at = draw.DATA + NAMES * (turn + 1)
+        p.call("text", 0x113, at, 0x80)
+        p.call("text", 0x131, at + 0x80, 0x40)
+        p.call("user", 0, at + 0xc0)
+        p.call("cached", 0, at + 0x110)
+        p.system(SLEEP, 1000000)
+    p.system(OPEN, path, 0o1101, file, 0o777, 0, 0)
+    p.load(3, file)
+    p.read(3, 3)
+    p.load(4, draw.DATA)
+    p.load(5, NAMES * (TURNS + 1))
+    p.load(6, file + 8)
+    p.load(11, WRITE)
+    p.code.append(0x44000002)
+    p.system(EXIT, 0)
+    return p, start
+
+
+def names_told(data):
+    """Of each turn: the console's, the user's (twice) and the online name, and whether there is an online id"""
+    text = lambda at: data[at:data.index(b"\0", at)].decode("latin-1")
+    return [[text(at), text(at + 0x80), text(at + 0xc4), text(at + 0x110 + 60), any(data[at + 0x114:at + 0x110 + 60])] for at in range(NAMES, NAMES * (TURNS + 1), NAMES)]
+
+
 PORT, ME = 47630, 0x1122334455667788
 
 
@@ -275,6 +312,13 @@ def attack(address):
     print("longest answer to a stranger", longest if longest <= 26 else "was seen after it was known")
     for what in (b"\xff" * 300, b"\xff\xff", bytes((40,)) + b"\1\0\1\0" * 39, bytes((0, 255)) + bytes(13)):
         s.sendto(greeting(1, 9, what), there)  # lists that are longer than what is there
+    named = lambda what, size=None: greeting(1, 9, b"\0\0" + bytes((len(what) if size is None else size,)) + what)
+    for what in (b"N1\2\1\4Kir", b"N1\2\1\4Kiri!", b"N1\2\2\4Kiri", b"N1\2\1\0", b"N1\2\1\xffKiri", b"N1\3\1\4Kiri", b"N2\2\1\4Kiri", b"N1\2\1\6Kiri\r\n", b"N1\2\1\4K\0ri", b"N1", b"", b"\xff" * 255):
+        s.sendto(named(what), there)  # names that aren't any
+    s.sendto(named(b"N1\2\1\4Kiri", 200), there)
+    time.sleep(0.2)
+    s.sendto(named(b"N1\2\1\6Kiri 2"), there)
+    s.sendto(named(b"N1\2\2\4Kiri\6Kiri 2"), there)  # who plays already, and is called that
     s.sendto(data(b"", 9), there)
     for _ in range(4):
         s.sendto(data(b"honest"), there)
@@ -289,6 +333,8 @@ if sys.argv[1] == "read":
     out = dict(zip(names, struct.unpack_from(">%di" % len(names), data, 0x10)))
     out["from"], out["stream from"] = (socket.inet_ntoa(data[at:at + 4]) for at in (0x1fe0, 0x1fe4))
     print(json.dumps(out))
+elif sys.argv[1] == "names":
+    print(json.dumps(names_told(open(sys.argv[2], "rb").read())))
 elif sys.argv[1] == "attack":
     attack(sys.argv[2])
 else:
@@ -296,3 +342,6 @@ else:
     for name, program in (("host", host()), ("join", join()), ("once", join(once=True)), ("outside", outside()), ("hears", hears(10)), ("quiet", quiet()), ("lone-host", host(False, 20)), ("lone-join", join(False, 20)),
                           *(("four-%d" % n, one_of_four(n)) for n in range(1, 5))):
         write(sys.argv[1], name, program)
+    p, start = names()
+    with open(os.path.join(sys.argv[1], "names.elf"), "wb") as file:
+        file.write(p.elf(*start))

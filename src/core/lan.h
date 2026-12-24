@@ -14,14 +14,17 @@ namespace lan
 	struct Console
 	{
 		u128 id{};
-		std::string name;
+		std::string name; // the player's
 	};
 
 	// Before the core starts. What tells this console from others is kept in the folder. Peers: where to look for others as well,
-	// "address or name[:port]", separated by commas
-	Console start(bool on, const std::string& folder, const std::string& peers);
+	// "address or name[:port]", separated by commas. Name: what the player is called, or empty for a drawn one
+	Console start(bool on, const std::string& folder, const std::string& peers, const std::string& name);
 	// Tells the others that this one is gone
 	void stop();
+
+	// For the game: what the player is called now. Others on the network have another name
+	std::string player_name();
 
 	const std::array<u8, 6>& mac();
 	u32 address();

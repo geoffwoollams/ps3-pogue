@@ -72,15 +72,21 @@ class Program:
         self.read(2, 12, 4)
         self.code += [0x7c0903a6, 0x4e800421]
 
-    def libraries(self):
+    def libraries(self, used=LIBRARIES):
         """The table of what is used of the libraries, which the console fills in"""
         table = b""
-        for library, functions in LIBRARIES.items():
+        for library, functions in used.items():
             slots = self.put(bytes(4 * len(functions)))
             self.slots |= {name: slots + 4 * i for i, name in enumerate(functions)}
             numbers = self.put(struct.pack(">%dI" % len(functions), *functions.values()))
             table += struct.pack(">BBHHHHHBBxxIIIIIII", 0x2c, 0, 1, 9, len(functions), 0, 0, 0, 0, self.put(library.encode() + b"\0"), numbers, slots, 0, 0, 0, 0)
         return self.put(table), len(table)
+
+    def start(self, imports):
+        """What the console reads first: where the program begins, its parameters, and where that table is"""
+        parameters = self.put(struct.pack(">IIIIiIII", 0x20, 0x13bcc5f6, 0x330000, 0x360001, 1001, 0x10000, 0x100000, 0)), 0x20
+        imported = self.put(struct.pack(">IIIIIIIIHHI", 0x28, 0x1b434cec, 4, 0, 0, 0, imports[0], sum(imports), 0x101, 0, 0)), 0x28
+        return self.put(struct.pack(">II", CODE + 0x1000, 0)), parameters, imported
 
     def elf(self, entry, parameters, imports):
         for at, name in self.jumps:
@@ -164,9 +170,7 @@ def make():
     shared = (shared + vertices).ljust(SHADER - LIST, b"\0") + shader()
     source, room, pad = p.put(shared), p.put(bytes(16)), p.put(bytes(0x100))
     video = p.put(struct.pack(">BBB9xI", 2, 0, 2, WIDTH * 4))
-    parameters = p.put(struct.pack(">IIIIiIII", 0x20, 0x13bcc5f6, 0x330000, 0x360001, 1001, 0x10000, 0x100000, 0)), 0x20
-    imported = p.put(struct.pack(">IIIIIIIIHHI", 0x28, 0x1b434cec, 4, 0, 0, 0, imports[0], sum(imports), 0x101, 0, 0)), 0x28
-    entry = p.put(struct.pack(">II", CODE + 0x1000, 0))
+    entry, parameters, imported = p.start(imports)
     context, control, memory, frame, colour, picture = range(20, 26)
 
     p.code.append(0xf821ff01)  # some of the stack

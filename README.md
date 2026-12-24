@@ -71,6 +71,7 @@ What goes wrong is told as `{"error": {"code": ..., "message": ...}}` with exit 
 | `motion=on` | the controller's motion sensors |
 | `lan_play=on` | `off`: the game sees no network |
 | `lan_peers=` | addresses or names of other players' computers, separated by commas, for a network where they aren't found by themselves |
+| `player_name=` | what games call the player: up to 15 letters without accents, digits and single spaces, a letter first; without it, a name drawn from a list |
 | `show_fps=off` | |
 | `graphics_card=auto` | `fast`, `saving`: which, where there are two |
 | `renderer=auto` | `vulkan`, `opengl` |
@@ -97,6 +98,9 @@ the others by itself, in a local network and over a VPN such as Tailscale. Where
 the other is. This uses the UDP ports 47630 to 47637, and some games also open TCP ports, which they choose themselves. Several copies on
 one computer find each other too, each with a data folder of its own (`PS3_POGUE_DATA`). The menu doesn't stop such a match. There is no
 other online play: PlayStation Network is never contacted, and games can't look up their old servers.
+
+Each player has a name, such as "Otter", which is drawn from a list the first time and stays the same after that. `--set player_name=NAME`
+gives another. If somebody else on the network has the same name, one of the two gets a number, such as "Otter 2", until the game is closed.
 
 ### Files
 

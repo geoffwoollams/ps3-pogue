@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "settings.h"
+#include "names.h"
 
 #include "Emu/system_config.h"
 #include "Emu/RSX/VK/vkutils/instance.h"
@@ -64,6 +65,7 @@ namespace
 			{"lan_play", nullptr, "Playing with others over a local network or a VPN, in games with a LAN mode; off: the game sees no network",
 				{{"on", nullptr}, {"off", nullptr}}},
 			{"lan_peers", nullptr, "Where to look for others who aren't found by themselves: addresses or names, separated by commas, each with :PORT if it isn't the usual one"},
+			{"player_name", nullptr, "What games call the player: up to 15 letters A to Z, digits and single spaces, a letter first; empty: a name from a list, always the same one"},
 			{"volume", nullptr, "0 to 100; as it was last time without it", {}, 0, 100},
 			{"rumble", nullptr, "Vibration", {{"on", nullptr}, {"off", nullptr}}},
 			{"motion", nullptr, "The controller's motion sensors, if it has any", {{"on", nullptr}, {"off", nullptr}}},
@@ -300,7 +302,12 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 		const auto known = std::find_if(all_settings().begin(), all_settings().end(), [&](const Setting& s) { return s.name == name; });
 		if (known == all_settings().end())
 			fail("bad-setting", "there is no setting " + name);
-		if (known->choices.empty() && !known->most)
+		if (name == "player_name")
+		{
+			if (!value.empty() && !names_valid(value.c_str()))
+				fail("bad-setting", name + " can be up to 15 letters A to Z, digits and single spaces, a letter first, not " + value);
+		}
+		else if (known->choices.empty() && !known->most)
 		{
 			if (value.size() > 1000 || std::any_of(value.begin(), value.end(), [](u8 c) { return !std::isalnum(c) && !std::strchr(".-_:, ", c); }))
 				fail("bad-setting", name + " can be addresses or names, separated by commas, not " + value);

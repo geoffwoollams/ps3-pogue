@@ -59,6 +59,12 @@ done
 info nothing 'd["error"]["code"]' not-playstation
 [ -d "$files/images" ] && info images/cut.iso 'd["error"]["code"] if "error" in d else d[0]["playable"]' False
 "$program" settings > "$work/settings.json"; same "$(json "$work/settings.json" 'all("default" in x for x in d) and len(d) > 8')" True settings
+same "$(json "$work/settings.json" '[x for x in d if x["name"] == "player_name"][0]["default"] == ""')" True "player_name in the settings"
+mkdir "$work/names"
+if ! command -v cc > /dev/null; then echo "(not tried: names.c by itself, which needs a C compiler)"
+elif cc -std=gnu11 -Isrc "-DNAMES_LIST=\"$PWD/src/player_names.txt\"" tests/names.c src/names.c -o "$work/names/test" -pthread; then
+    unshare --map-current-user -n timeout 60 "$work/names/test" "$work/names" && ok || bad "names.c"
+else bad "names.c can't be compiled"; fi
 "$program" controllers > "$work/controllers.json"; same "$(json "$work/controllers.json" 'type(d).__name__')" list controllers
 "$program" version | grep -q "^ps3-pogue .*RPCS3" && ok || bad version
 patches() { # LIST PATH EXPRESSION EXPECTED [--all]
@@ -125,6 +131,8 @@ play_failing() {
     play setting2 "$disc" 1 --set nothing=1 <<< "1 quit"; code setting2 bad-setting
     play setting3 "$disc" 1 --set core.Video/Nothing=1 <<< "1 quit"; code setting3 bad-setting
     play setting4 "$disc" 1 --set 'lan_peers=10.0.0.1;ls' <<< "1 quit"; code setting4 bad-setting
+    play setting5 "$disc" 1 --set 'player_name=Kiri!' <<< "1 quit"; code setting5 bad-setting
+    play setting6 "$disc" 1 --set player_name=Abcdefghijklmnop <<< "1 quit"; code setting6 bad-setting
     play player "$disc" 1 --player keyboard=9 <<< "1 quit"; code player bad-player
     play script "$disc" 1 <<< "1 nonsense"; code script bad-script
     play not-installed "$files/packages/game.pkg" 1 <<< "1 quit"; code not-installed not-installed

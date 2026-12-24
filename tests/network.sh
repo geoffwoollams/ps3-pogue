@@ -1,16 +1,17 @@
 #!/bin/bash
 # The local network, with small programs of its own (net.py) and two computers made up on this one: network namespaces with a
 # cable between them, or a tunnel. They find each other, whatever lies between.
-# usage: tests/network.sh FOLDER    a folder with ready/ in it, as tests/run.sh makes it. Told in the end: PASSED FAILED, in FOLDER/network.count
+# usage: [OTHER=PROGRAM] tests/network.sh FOLDER    a folder with ready/ in it, as tests/run.sh makes it. Told in the end: PASSED FAILED, in FOLDER/network.count
+# OTHER: what the second computer has, such as an older ps3-pogue. The names of the players aren't looked at then
 cd "$(dirname "$0")/.." || exit 1
 if [ -z "${2:-}" ]; then # the parts at once, each with computers of its own
     rm -rf "$1/network"; mkdir -p "$1/network"
-    for parts in "cable outside off" "copies tunnel named" four; do
+    for parts in "cable outside off" "copies tunnel named" four $([ -n "${OTHER:-}" ] || echo names); do
         for part in $parts; do unshare -rn tests/network.sh "$1" $part > "$1/network/$part.out" 2>&1 & done; wait
     done
     cat "$1"/network/*.out
     cat "$1"/network/*/count | awk '{ p += $1; f += $2 } END { print p, f }' > "$1/network.count"
-    [ "$(cat "$1"/network/*/count | wc -l)" = 7 ] && [ "$(cut -d' ' -f2 "$1/network.count")" = 0 ]; exit
+    [ "$(cat "$1"/network/*/count | wc -l)" = $([ -n "${OTHER:-}" ] && echo 7 || echo 8) ] && [ "$(cut -d' ' -f2 "$1/network.count")" = 0 ]; exit
 fi
 . tests/alone.sh
 work=$1/network/$2 program=${PS3_POGUE:-$PWD/dist/ps3-pogue/ps3-pogue} failed=0 passed=0 ready=$1/ready
@@ -41,8 +42,9 @@ tunnel() { # ADDRESS ADDRESS ROUTE: WireGuard over the cable, which has no broad
 }
 
 run() { # WHERE NAME PROGRAM [OPTION...]
-    local where=$1 name=$2 which=$3; shift 3
-    mkdir -p "$work/$name/data/rpcs3"; cp -al "$ready/rpcs3/dev_flash" "$work/$name/data/rpcs3/"; cp -a "$ready/cache" "$work/$name/data/"
+    local where=$1 name=$2 which=$3 program=$program; shift 3
+    [ "$where" = "" ] || program=${OTHER:-$program}
+    [ -d "$work/$name/data" ] || { mkdir -p "$work/$name/data/rpcs3"; cp -al "$ready/rpcs3/dev_flash" "$work/$name/data/rpcs3/"; cp -a "$ready/cache" "$work/$name/data/"; }
     $where env NETWORK=same HOME="$work/$name" tests/hidden-desktop.sh x11 env PS3_POGUE_DATA="$work/$name/data" timeout -k 5 400 "$program" launch \
         "$work/programs/$which.elf" --windowed --set core.Audio/Renderer=Null "$@" > "$work/$name/out" 2> "$work/$name/err"
     echo $? > "$work/$name/status"
@@ -64,7 +66,8 @@ met() { # HOST'S JOINER'S [JOINER'S-PROGRAM]
 case $2 in
 cable)
 same "$(open_ports)" "" "ports before"
-run "" quiet quiet & sleep 8; same "$(open_ports)" "" "ports of a program without network"; wait $!
+run "" quiet quiet & until grep -q "(UDP) is open" "$work/quiet/data/log.txt" 2> /dev/null || [ -e "$work/quiet/status" ]; do sleep 0.2; done
+sleep 2; same "$(open_ports)" "00000000:BA0E " "ports of a program without network"; wait $!
 same "$(cat "$work/quiet/status")" 0 "the quiet program's status"
 
 run "" host-a host & a=$!; run second join-b join & wait $a $!
@@ -129,12 +132,35 @@ outside)
 run "" outside outside
 answer outside outside '{v for k, v in d.items() if k.startswith(("send ", "connect "))}' "{-65}"
 answer outside outside '(d["bind"], d["to itself"], d["from itself"], d["from"], d["to an address"])' "(0, 3, 3, '127.0.0.1', 3)"
-run "" hears hears & a=$!
+run "" hears hears --set player_name=Kiri & a=$!
 until grep -q "port 5001" "$work/hears/data/log.txt" 2> /dev/null; do sleep 0.2; done
 second python3 tests/net.py attack 10.77.0.1 > "$work/attack" 2>&1 || bad "the attack: $(tail -1 "$work/attack")"; wait $a
 same "$(cat "$work/hears/status")" 0 "the status after an attack"
 answer hears hears 'sum(v == 6 for k, v in d.items() if k.startswith("heard")), d["from"]' "(4, '10.9.8.7')"
+same "$(grep -oP "Names: \K.* is another.*" "$work/hears/data/log.txt")" "Kiri is another player's name, so player 1 is Kiri 3" "the name after an attack"
 answer hears hears 'd["stream received"], d["stream from"]' "(6, '10.9.8.7')" ;;
+
+# what the players are called: the same everywhere in a console, and no two alike, also when they start with the same name
+names)
+some() { run "$@" --set core.Video/Renderer=Null; }
+told() { # NAME...: what the game of each was told last, with a "?" if the console contradicted itself
+    for each; do python3 tests/net.py names "$work/$each/data/rpcs3/dev_hdd0/tmp/net.bin" 2> /dev/null | python3 -I -c 'import json, sys
+last = json.load(sys.stdin)[-1]; print(last[0] + ("" if last[:4] == last[:1] * 4 and not last[4] else "?"))' || echo nothing; done | sort | tr '\n' ','
+}
+some "" one names --set player_name=Kiri & a=$!; some "" two names --set player_name=Kiri & wait $a $!
+same "$(told one two)" "Kiri,Kiri 2," "two copies with one name"
+some "" near-1 names --set player_name=Kiri & a=$!; some "" near-2 names --set player_name=kiri & a="$a $!"
+some second far-1 names --set player_name=Kiri & a="$a $!"; some second far-2 names --set "player_name=Kiri 2" & wait $a $!
+same "$(told near-1 near-2 far-1 far-2 | tr ',' '\n' | tr A-Z a-z | sort -u | grep -c "^kiri\( [2-9]\)\{0,2\}$")" 4 "four copies with one name: $(told near-1 near-2 far-1 far-2)"
+for i in first again; do # drawn ones, which stay
+    some "" own-1 names & a=$!; some second own-2 names & wait $a $!
+    cat "$work"/own-{1,2}/data/player_name | sort | tr '\n' ',' > "$work/$i"
+    same "$(told own-1 own-2)" "$(cat "$work/$i")" "names drawn, $i"
+done
+same "$(cat "$work/first")" "$(cat "$work/again")" "names drawn, the second time"
+same "$(tr ',' '\n' < "$work/first" | uniq | grep -cxFf src/player_names.txt)" 2 "drawn names from the list"
+some "" alone names --set lan_play=off --set player_name=Kiri; same "$(told alone)" "Kiri," "the name without a network"
+ ;;
 
 # switched off: no port at all
 off)

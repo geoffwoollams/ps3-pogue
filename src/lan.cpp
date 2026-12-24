@@ -10,8 +10,12 @@
 // this computer's other copies, to Tailscale's devices, to the small networks of interfaces without broadcast, to the lan_peers
 // setting, and to those the others know. An answer has to repeat the number that was in the greeting, so an address counts only
 // once something sent there has arrived. A game's broadcast is sent to every console that was found.
+//
+// That begins with the program, because games ask for the player's name early, and it has to be another than everybody else's
+// (names.h). Strangers are looked for only a short while then, and again as soon as the game uses the network.
 #include "stdafx.h"
 #include "core/lan.h"
+#include "names.h"
 
 #include "Crypto/sha1.h"
 #include "Utilities/File.h"
@@ -48,12 +52,14 @@ namespace
 	constexpr usz most_peers = 64, most_streams = 32, most_told = 16, most_waiting = 512, most_candidates = 256;
 	constexpr usz largest = 65000;
 	constexpr s64 silence = 30'000; // ms after which a console is gone
+	constexpr s64 first_look = 30'000; // ms for which others are looked for before the game uses the network
 	constexpr u8 hello_mark[4] = {'P', 'S', '3', 'N'}, stream_mark[4] = {'P', 'S', '3', 'S'};
 
 	// All numbers are little-endian, addresses four bytes in their usual order.
 	//   mark[4] version kind sender[8]                                  every packet
-	//   hello, answer: number[4] time[4] address[4] [streams consoles]  what is in brackets only to a console that has answered before
+	//   hello, answer: number[4] time[4] address[4] [streams consoles names]  what is in brackets only to a console that has answered before
 	//     streams: count { the game's port[2] the system's[2] }   consoles: count { id[8] ip[4] port[2] }
+	//     names: size { what names_say wrote }                         older copies don't send it, and don't look at it
 	//   data: from port[2] to port[2] flags the game's data
 	enum Kind : u8 { hello = 1, answer = 2, data = 3, bye = 4 };
 	constexpr usz head_size = 14, opening_size = 34;
@@ -120,7 +126,9 @@ namespace
 	std::map<End, s64> s_told; // where others say that consoles are, and what the game calls by its real address
 	std::deque<Recent> s_recent;
 	std::condition_variable s_look;
-	bool s_started = false, s_look_now = false;
+	bool s_started = false, s_used = false, s_look_now = false;
+	s64 s_began = 0;
+	std::vector<u8> s_names; // as the others were told last
 	int s_net = -1, s_wake = -1;
 	u32 s_number = 0;
 	u16 s_next_port = 49152;
@@ -244,6 +252,13 @@ namespace
 		return peer.ways[peer.best];
 	}
 
+	std::vector<u8> own_names()
+	{
+		std::vector<u8> out(NAMES_MESSAGE);
+		out.resize(names_say(out.data()));
+		return out;
+	}
+
 	void tell_more(std::vector<u8>& out, u64 to)
 	{
 		std::vector<std::pair<u16, u16>> streams;
@@ -276,6 +291,9 @@ namespace
 		}
 		put(out, count);
 		out.insert(out.end(), others.begin(), others.end());
+		const std::vector<u8> names = own_names();
+		put(out, static_cast<u8>(names.size()));
+		out.insert(out.end(), names.begin(), names.end());
 	}
 
 	std::vector<u8> greeting(Kind kind, u32 number, u32 time, u64 to)
@@ -299,6 +317,16 @@ namespace
 		for (auto& [id, peer] : s_peers)
 			for (const Way& w : peer.ways)
 				greet(w.end, id);
+	}
+
+	// At once when the player's name isn't the same any more, or the game knows it now
+	void tell_names()
+	{
+		if (std::vector<u8> names = own_names(); names != s_names)
+		{
+			s_names = std::move(names);
+			greet_peers();
+		}
 	}
 
 	// ---- to the game
@@ -420,6 +448,13 @@ namespace
 				continue;
 			if (s_told.size() < most_candidates && s_told.emplace(at, now()).second)
 				greet(at);
+		}
+		if (!in.good || in.at == in.end)
+			return;
+		if (const u8 size = in.get<u8>(); in.has(size))
+		{
+			names_hear(id, in.at, size);
+			tell_names();
 		}
 	}
 
@@ -696,6 +731,8 @@ namespace
 			s_look.wait_for(lock, std::chrono::milliseconds(sweep.empty() ? 500 : 50), [] { return s_look_now; });
 			const bool hurry = std::exchange(s_look_now, false);
 			const s64 time = now();
+			names_playing(lan::in_match());
+			tell_names();
 
 			std::erase_if(s_peers, [&](auto& each)
 			{
@@ -721,6 +758,8 @@ namespace
 			greet_peers();
 			// Others are looked for seldom when there is somebody: who comes later looks often
 			if (!alone && time < next_strangers && !hurry)
+				continue;
+			if (!s_used && time - s_began > first_look)
 				continue;
 			next_strangers = time + 15'000;
 			const bool all_ports = round++ % 3 == 0 || !alone;
@@ -823,12 +862,13 @@ namespace
 		}
 	}
 
-	// When the game first uses the network, and not before. Called with the lock
+	// Called with the lock, as is use()
 	void begin()
 	{
 		if (!s_on || s_started)
 			return;
 		s_started = true;
+		s_began = now();
 		s_net = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
 		s_wake = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 		const int yes = 1, room = 4 << 20, split = IP_PMTUDISC_DONT;
@@ -853,12 +893,23 @@ namespace
 			s_on = false;
 			return;
 		}
-		lan_log.notice("The game uses the network: port %d (UDP) is open", ntohs(at.sin_port));
+		lan_log.notice("Port %d (UDP) is open", ntohs(at.sin_port));
 		std::random_device random;
 		s_number = random();
 		s_look_now = true;
 		std::thread(receive_loop).detach();
 		std::thread(look_loop).detach();
+	}
+
+	// The game uses the network
+	void use()
+	{
+		begin();
+		if (!s_on || std::exchange(s_used, true))
+			return;
+		lan_log.notice("The game uses the network");
+		s_look_now = true;
+		s_look.notify_all();
 	}
 
 	// So that the other thread waits for a new socket too
@@ -924,7 +975,7 @@ namespace
 	}
 }
 
-lan::Console lan::start(bool on, const std::string& folder, const std::string& peers)
+lan::Console lan::start(bool on, const std::string& folder, const std::string& peers, const std::string& name)
 {
 	s_on = on;
 	s_wanted_peers = peers;
@@ -933,15 +984,39 @@ lan::Console lan::start(bool on, const std::string& folder, const std::string& p
 	std::memcpy(&console.id, id.data(), 16);
 	std::memcpy(s_mac.data(), id.data() + 14, 6);
 	s_mac[0] = (s_mac[0] & 0xfc) | 0x02; // not a maker's, and of one console
-	console.name = fmt::format("PS3-%03d", 100 + (u8(id[0]) << 8 | u8(id[1])) % 900);
 	std::memcpy(&s_id, id.data() + 2, 8);
 	s_id |= !s_id;
 	s_address = 0x0a000000 | u32{u8(id[10])} << 16 | u32{u8(id[11])} << 8 | (1 + u8(id[12]) % 254);
+	NamesSetup names{};
+	names.given = name.c_str();
+	names.folder = folder.c_str();
+	names.id = s_id;
+	names.players = 1;
+	names.log = [](const char* line) { lan_log.notice("Names: %s", line); };
+	names_start(&names);
+	char own[NAMES_LONGEST + 1];
+	names_player(1, own);
+	console.name = own;
 	if (s_on)
 		lan_log.notice("This console is %s, %s", console.name, text(s_address));
 	else
-		lan_log.notice("The network is off");
+		lan_log.notice("The network is off. The player is %s", console.name);
+	std::lock_guard lock(s_mutex);
+	begin();
 	return console;
+}
+
+std::string lan::player_name()
+{
+	names_told();
+	char name[NAMES_LONGEST + 1];
+	names_player(1, name);
+	static std::mutex mutex;
+	static std::string told;
+	std::lock_guard lock(mutex);
+	if (told != name)
+		lan_log.notice("Names: the game is told that the player is %s", name);
+	return told = name;
 }
 
 void lan::stop()
@@ -1019,7 +1094,7 @@ int lan::bind(int fd, const sockaddr_in& wanted)
 	own.any = !end.ip;
 	lan_log.notice("The game has port %d (%s)", own.port, own.datagram ? "UDP" : "TCP");
 	if (!own.loopback)
-		begin();
+		use();
 	return 0;
 }
 
@@ -1051,7 +1126,7 @@ int lan::listen(int fd, int backlog)
 		return result;
 	own.listening = true;
 	if (!own.loopback)
-		begin();
+		use();
 	if (s_started)
 		greet_peers();
 	return 0;
@@ -1114,7 +1189,7 @@ int lan::connect(int fd, const sockaddr_in& wanted)
 		if (!own.port)
 		{
 			own.port = any_port(true);
-			begin();
+			use();
 		}
 		own.to = end;
 		if (!is_everyone(end.ip) && !end.ip)
@@ -1147,7 +1222,7 @@ int lan::connect(int fd, const sockaddr_in& wanted)
 	}
 	else
 	{
-		begin();
+		use();
 		if (!s_on)
 			return failed(EHOSTUNREACH);
 		if (const auto peer = find_peer(end.ip))
@@ -1228,7 +1303,7 @@ ssize_t lan::sendto(int fd, const void* data, usz size, int, const sockaddr_in& 
 		hand_out(end.port, {is_loopback(end.ip) ? u32{INADDR_LOOPBACK} : s_address, own.port}, true, what, size);
 		return size;
 	}
-	begin();
+	use();
 	if (!s_on)
 		return failed(EHOSTUNREACH);
 
