@@ -116,6 +116,7 @@ namespace
 	std::mutex s_mutex; // for everything below
 	std::map<int, Socket> s_sockets;
 	std::map<u64, Peer> s_peers;
+	std::set<u32> s_own; // the addresses of this computer
 	std::map<End, s64> s_told; // where others say that consoles are, and what the game calls by its real address
 	std::deque<Recent> s_recent;
 	std::condition_variable s_look;
@@ -335,6 +336,16 @@ namespace
 
 	// ---- from the others
 
+	bool on_this_computer(u32 ip)
+	{
+		return is_loopback(ip) || s_own.contains(ip);
+	}
+
+	bool knows_other_computers()
+	{
+		return std::any_of(s_peers.begin(), s_peers.end(), [](const auto& p) { return std::any_of(p.second.ways.begin(), p.second.ways.end(), [](const Way& w) { return !on_this_computer(w.end.ip); }); });
+	}
+
 	void heard_from(u64 id, u32 address, const End& end, u32 delay)
 	{
 		const bool known = s_peers.contains(id);
@@ -364,6 +375,11 @@ namespace
 		if (known)
 			return;
 		greet(end, id);
+		// There may be more on that computer
+		if (!on_this_computer(end.ip))
+			for (int i = 0; i < copies; i++)
+				if (const End other{end.ip, static_cast<u16>(first_port + i)}; other != end && s_told.size() < most_candidates && s_told.emplace(other, now()).second)
+					greet(other);
 		s_look.notify_all();
 	}
 
@@ -671,9 +687,9 @@ namespace
 	{
 		std::vector<End> named;
 		std::vector<u32> devices;
-		std::deque<u32> sweep;
+		std::deque<End> sweep;
 		s64 next_round = 0, next_strangers = 0, next_names = 0, next_devices = 0, next_sweep = 0;
-		u32 round = 0;
+		u32 round = 0, sweeps = 0;
 		std::unique_lock lock(s_mutex);
 		while (true)
 		{
@@ -690,12 +706,13 @@ namespace
 			});
 			while (!s_recent.empty() && time - s_recent.front().time > 3000)
 				s_recent.pop_front();
-			const bool alone = s_peers.empty();
+			// The copies beside this one are no reason to look less for other computers
+			const bool alone = !knows_other_computers();
 
 			// Not all at once: some networks lose a burst
 			for (int i = 0; i < 32 && !sweep.empty(); i++)
 			{
-				greet({sweep.front(), first_port});
+				greet(sweep.front());
 				sweep.pop_front();
 			}
 			if (time < next_round && !hurry)
@@ -741,12 +758,15 @@ namespace
 				next_devices = time + (devices.empty() ? 30'000 : 15'000);
 			}
 			std::vector<std::pair<u32, u32>> small; // first and last address
+			std::set<u32> own;
 			std::set<std::string> quiet;            // interfaces that can't broadcast
 			ifaddrs* interfaces = nullptr;
 			if (::getifaddrs(&interfaces) != 0)
 				interfaces = nullptr;
 			for (const ifaddrs* each = interfaces; each; each = each->ifa_next)
 			{
+				if (each->ifa_addr && each->ifa_addr->sa_family == AF_INET)
+					own.insert(end_of(*reinterpret_cast<const sockaddr_in*>(each->ifa_addr)).ip);
 				if (!each->ifa_addr || !each->ifa_netmask || each->ifa_addr->sa_family != AF_INET || !(each->ifa_flags & IFF_UP) || each->ifa_flags & IFF_LOOPBACK)
 					continue;
 				if (const char* only = only_interface(); only && std::strcmp(only, each->ifa_name) != 0)
@@ -778,6 +798,7 @@ namespace
 				}
 			}
 			lock.lock();
+			s_own = std::move(own);
 
 			for (int i = 0; i < copies; i++)
 				greet({INADDR_LOOPBACK, static_cast<u16>(first_port + i)});
@@ -792,7 +813,11 @@ namespace
 				for (const auto& [first, last] : small)
 					for (u32 a = first; a - first <= last - first && addresses.size() < 4096; a++)
 						addresses.insert(a);
-				sweep.assign(addresses.begin(), addresses.end());
+				// The other ports after the first, and not every time: the first copy on a computer can have left
+				const int ports = sweeps++ % 3 == 0 && addresses.size() <= 1024 ? copies : 1;
+				for (int i = 0; i < ports; i++)
+					for (const u32 ip : addresses)
+						sweep.push_back({ip, static_cast<u16>(first_port + i)});
 				next_sweep = time + (alone ? 15'000 : 60'000);
 			}
 		}

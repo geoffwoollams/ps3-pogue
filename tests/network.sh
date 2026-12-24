@@ -5,12 +5,12 @@
 cd "$(dirname "$0")/.." || exit 1
 if [ -z "${2:-}" ]; then # the parts at once, each with computers of its own
     rm -rf "$1/network"; mkdir -p "$1/network"
-    for parts in "cable outside off" "copies tunnel named"; do
+    for parts in "cable outside off" "copies tunnel named" four; do
         for part in $parts; do unshare -rn tests/network.sh "$1" $part > "$1/network/$part.out" 2>&1 & done; wait
     done
     cat "$1"/network/*.out
     cat "$1"/network/*/count | awk '{ p += $1; f += $2 } END { print p, f }' > "$1/network.count"
-    [ "$(cat "$1"/network/*/count | wc -l)" = 6 ] && [ "$(cut -d' ' -f2 "$1/network.count")" = 0 ]; exit
+    [ "$(cat "$1"/network/*/count | wc -l)" = 7 ] && [ "$(cut -d' ' -f2 "$1/network.count")" = 0 ]; exit
 fi
 . tests/alone.sh
 work=$1/network/$2 program=${PS3_POGUE:-$PWD/dist/ps3-pogue/ps3-pogue} failed=0 passed=0 ready=$1/ready
@@ -91,6 +91,30 @@ tunnel 10.88.0.1/24 10.88.0.2/24
 tc qdisc add dev cable root netem delay 30ms 5ms; second tc qdisc add dev cable root netem delay 30ms 5ms
 run "" host-t host & a=$!; run second join-t join & wait $a $!
 met host-t join-t ;;
+
+# two on each computer, and no broadcasts. The first on one of them has left again, so nobody is at the first port there
+four)
+tunnel 10.88.0.1/24 10.88.0.2/24
+tc qdisc add dev cable root netem delay 15ms 3ms; second tc qdisc add dev cable root netem delay 15ms 3ms
+opened() { for _ in {1..1500}; do grep -q "(UDP) is open" "$work/$1/data/log.txt" 2> /dev/null && return; sleep 0.1; done; bad "$1 has no network"; }
+some() { run "$1" "$2" "$3" --set core.Video/Renderer=Null; }
+some "" first host & left=$!; opened first
+some "" one four-1 & a=$!; opened one; some "" two four-2 & a="$a $!"; opened two
+pkill -TERM -f "^$program launch $work/programs/host.elf"; wait $left
+some second three four-3 & a="$a $!"; some second four four-4 & a="$a $!"; wait $a
+for each in one:four-1 two:four-2 three:four-3 four:four-4; do
+    answer "${each%:*}" "${each#*:}" '[d.get("heard %d" % n, n) for n in (1, 2, 3, 4)]' "[1, 2, 3, 4]"
+    same "$(cat "$work/${each%:*}/status")" 0 "the status of ${each%:*}"
+done
+same "$(grep -oh "47630 (UDP) is open" "$work"/{one,two}/data/log.txt)" "" "who has the first port"
+# whoever comes later finds them soon
+python3 -I - "$work/four/data/log.txt" <<'END' && ok || bad "the last one didn't find the others within 10 s"
+import re, sys
+log = open(sys.argv[1], errors="replace").read()
+at = lambda text: [int(h) * 3600 + int(m) * 60 + float(s) for h, m, s in re.findall(r"(\d+):(\d\d):(\d\d\.\d+)[^\n]*" + text, log)]
+sys.exit(not at("Another console")[2:] or at("Another console")[2] - at("The game uses the network")[0] > 10)
+END
+ ;;
 
 # too many addresses to ask: one of them is told where the other is. Its game asks only once, before anybody is known
 named)

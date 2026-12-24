@@ -152,6 +152,27 @@ def join(others=True, tries=220, once=False):
     return p
 
 
+def one_of_four(which):
+    """Says which it is to everybody, and waits until it has heard the three others"""
+    p = Program()
+    sockets = {n: p.socket(DATAGRAM, "socket %d" % n, 1000000) for n in range(1, 5)}
+    for n, each in sockets.items():
+        p.call(BIND, each, p.address("0.0.0.0", 5000 + n), 16, name="bind %d" % n)
+    everyone, room, who, size = p.address("255.255.255.255", 5000 + which), p.put(bytes(64)), p.put(bytes(16)), p.put(struct.pack(">I", 16))
+    for n, each in sockets.items():
+        if n == which:
+            continue
+        for _ in range(60):
+            p.call(SEND, sockets[which], p.put(b"1234"), which, 0, everyone, 16, name="says")
+            p.call(RECV, each, room, 64, 0, who, size, name="heard %d" % n)
+            p.when_more_than("found %d" % n)
+        p.label("found %d" % n)
+    for _ in range(40):
+        p.call(SEND, sockets[which], p.put(b"1234"), which, 0, everyone, 16, name="says")
+        p.call(SLEEP, 500000)
+    return p
+
+
 def outside():
     """Names aren't looked up. The console itself can be reached by its own ports"""
     p = Program()
@@ -272,5 +293,6 @@ elif sys.argv[1] == "attack":
     attack(sys.argv[2])
 else:
     os.makedirs(sys.argv[1], exist_ok=True)
-    for name, program in (("host", host()), ("join", join()), ("once", join(once=True)), ("outside", outside()), ("hears", hears(10)), ("quiet", quiet()), ("lone-host", host(False, 20)), ("lone-join", join(False, 20))):
+    for name, program in (("host", host()), ("join", join()), ("once", join(once=True)), ("outside", outside()), ("hears", hears(10)), ("quiet", quiet()), ("lone-host", host(False, 20)), ("lone-join", join(False, 20)),
+                          *(("four-%d" % n, one_of_four(n)) for n in range(1, 5))):
         write(sys.argv[1], name, program)
