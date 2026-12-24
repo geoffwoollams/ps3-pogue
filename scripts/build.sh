@@ -54,6 +54,9 @@ for arch; do
         -DUSE_SDL=ON -DUSE_SYSTEM_SDL=ON -DUSE_SYSTEM_ZLIB=OFF -DUSE_SYSTEM_CURL=OFF -DUSE_SYSTEM_OPENAL=OFF -DGLEW_USE_STATIC_LIBS=ON \
         -DPS3_POGUE=/src/src -DPS3_POGUE_OVERLAY=/src/upstream/pogue-overlay -DPS3_POGUE_VERSION='$version' > $dir/configure.log 2>&1 \
         || { grep -A12 'CMake Error' $dir/configure.log; exit 1; }"
+    # (what is configured stays: only the version is new each time)
+    grep -q "^PS3_POGUE_VERSION:[A-Z]*=$version\$" $dir/CMakeCache.txt ||
+        inside $image "cmake -DPS3_POGUE_VERSION='$version' $dir" > $dir/configure.log 2>&1 || { tail -n 20 $dir/configure.log; exit 1; }
     inside $image "ninja -C $dir ${JOBS:+-j$JOBS} ${NINJA:-} ps3-pogue"
     rm -rf $out; mkdir -p $out
     inside $image "llvm-strip-22 -o $out/ps3-pogue $dir/bin/ps3-pogue"
