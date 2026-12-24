@@ -232,3 +232,5 @@ pogue-overlay https://github.com/geoffwoollams/pogue-overlay.git 2c1f1b67bf8a076
     /tests/
 # The crates pogue-overlay's core/Cargo.lock names, as cargo vendor writes them. Each has its licence with it
 crates https://crates.io pogue-overlay/core/Cargo.lock
+    # only its own tests read it
+    /zlib-rs-*/src/deflate/test-data/paper-100k.pdf

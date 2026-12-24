@@ -49,7 +49,19 @@ while read -r name url commit; do
         crates)
             image=$(docker build -q docker)
             docker run --rm --init -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -v "$PWD/upstream:/upstream:ro" -v "$work:/work" \
-                "$image" /opt/cargo/bin/cargo vendor -q --locked --versioned-dirs --manifest-path "/upstream/${commit%.lock}.toml" /work/new > /dev/null < /dev/null ;;
+                "$image" /opt/cargo/bin/cargo vendor -q --locked --versioned-dirs --manifest-path "/upstream/${commit%.lock}.toml" /work/new > /dev/null < /dev/null
+            left_out "$name" | grep '^/' > "$work/exclude"
+            while read -r each; do compgen -G "$work/new$each" || true; done < "$work/exclude" > "$work/gone"
+            while read -r each; do rm -r "$each"; done < "$work/gone"
+            # each crate has a list of its files, which cargo goes by
+            python3 -I - "$work/new" << 'END' ;;
+import json, pathlib, sys
+for path in pathlib.Path(sys.argv[1]).glob("*/.cargo-checksum.json"):
+    crate = json.loads(path.read_text())
+    there = {name: sum for name, sum in crate["files"].items() if (path.parent / name).exists()}
+    if there != crate["files"]:
+        path.write_text(json.dumps({**crate, "files": there}, separators=(",", ":")))
+END
         *)
             git init -q --bare "$work/git"
             # the files as they are in the commit, whatever attributes they or this computer have
