@@ -108,7 +108,8 @@ namespace
 
 			if (m_options.title.empty())
 				m_options.title = m_game.name;
-			window::open(m_options.title, m_options.windowed, opengl, *this);
+			const bool only = m_options.only_players || setting(m_options, "only_players") == "on";
+			window::open(m_options.title, m_options.windowed, opengl, only, *this);
 			g_wake_main = window::wake;
 			g_game_ended = []
 			{
@@ -119,7 +120,7 @@ namespace
 			};
 			set_loading_text({m_options.title, m_options.wait_text, m_options.progress});
 			script::open({[this](const std::string& file, int width) { shot(file, width); }, [this] { quit(); }, [this] { report(); }});
-			m_input.start(m_options.players, setting(m_options, "rumble") == "on", setting(m_options, "motion") == "on");
+			m_input.start(m_options.players, setting(m_options, "rumble") == "on", setting(m_options, "motion") == "on", only, only || window::in_parent());
 
 			const std::string config = core_settings(m_options, cards, window::display_height());
 			const std::string config_file = data_folder() + "/settings.yml";
@@ -172,6 +173,16 @@ namespace
 				return;
 			if (fs::pending_file file(data_folder() + "/volume"); file.file && file.file.write(std::to_string(percent)))
 				file.commit();
+		}
+
+		bool takes(const SDL_Event& event) override
+		{
+			return m_input.takes(event);
+		}
+
+		void focus_lost() override
+		{
+			m_input.focus_lost();
 		}
 
 		void game_event(const SDL_Event& event) override

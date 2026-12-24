@@ -20,15 +20,19 @@ struct WindowHandler
 	virtual void quit() = 0;
 	virtual void pause(bool paused) = 0;
 	virtual void volume(int percent) = 0;
+	// Whether it is from a device this copy listens to. Nobody sees the others, the menu neither
+	virtual bool takes(const SDL_Event& event) = 0;
 	virtual void game_event(const SDL_Event& event) = 0;
+	virtual void focus_lost() = 0;
 	virtual void menu(bool open) = 0;
 	virtual void screenshot() = 0;
 };
 
 namespace window
 {
-	// Ends the program with "no-window" if there is no display. opengl: for that renderer in place of Vulkan
-	void open(const std::string& title, bool windowed, bool opengl, WindowHandler& handler);
+	// Ends the program with "no-window" if there is no display. opengl: for that renderer in place of Vulkan.
+	// background: controllers are heard while another window is in front
+	void open(const std::string& title, bool windowed, bool opengl, bool background, WindowHandler& handler);
 	void set_title(const std::string& title);
 	// Handles what happened, at most `wait` ms after now, and updates what is drawn over the game
 	void turn(int wait);
@@ -38,6 +42,9 @@ namespace window
 	void hide();
 	PogueOverlay* overlay();
 	SDL_Window* sdl();
+	// Whether ours is a part of another program's window (POGUE_WINDOW_PARENT): that one gives it its place and size
+	bool in_parent();
+	// The display's, or that of our part
 	int display_height();
 
 	std::unique_ptr<GSFrameBase> make_frame();

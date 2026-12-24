@@ -9,6 +9,11 @@
 #include "Emu/system_config.h"
 #include "Utilities/Thread.h"
 
+#include <X11/Xlib.h>
+#include <SDL3/SDL_system.h>
+#include <atomic>
+#include <charconv>
+#include <csignal>
 #include <mutex>
 
 LOG_CHANNEL(pogue_log, "POGUE");
@@ -25,6 +30,10 @@ namespace
 	Uint32 s_wake_event = 0;
 	bool s_opengl = false;
 	bool s_in_turn = false;
+	Window s_parent = 0; // the X11 window of another program that ours is a part of; 0: none
+	XID s_x_window = 0; // ours in it
+	bool s_bad_parent = false;
+	std::atomic<bool> s_window_gone = false;
 
 	atomic_t<int> s_width{1280}, s_height{720};
 	atomic_t<f64> s_rate{60.};
@@ -58,13 +67,69 @@ namespace
 			s_rate = mode->refresh_rate;
 	}
 
+	// POGUE_WINDOW_PARENT: its number, decimal
+	void read_parent()
+	{
+		const char* text = std::getenv("POGUE_WINDOW_PARENT");
+		if (!text || !*text)
+			return;
+		const char* end = text + std::strlen(text);
+		if (const auto [rest, problem] = std::from_chars(text, end, s_parent); problem != std::errc{} || rest != end || !s_parent)
+			fail("no-window", "POGUE_WINDOW_PARENT isn't the number of a window: "s + text);
+		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+		SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
+	}
+
+	// With the other program's window ours goes too. Then the game ends as if it had been asked to; X calls, from any thread and on
+	// any connection, may fail until it has. Nothing of X may be called here
+	void window_gone()
+	{
+		if (!s_window_gone.exchange(true))
+			::kill(::getpid(), SIGTERM);
+	}
+
+	int (*s_x_error)(Display*, XErrorEvent*) = nullptr;
+
+	int x_error(Display* display, XErrorEvent* event)
+	{
+		if (event->resourceid == s_x_window)
+			window_gone();
+		return s_window_gone ? 0 : s_x_error(display, event);
+	}
+
+	bool x_event(void*, XEvent* event)
+	{
+		if (event->type == DestroyNotify && event->xdestroywindow.window == s_x_window)
+			window_gone();
+		return true;
+	}
+
+	// Its owner gives our window its place and size as it is shown, and whenever that changes. It has the keyboard's focus to give too
+	void enter_parent()
+	{
+		const SDL_PropertiesID props = SDL_GetWindowProperties(s_window);
+		const auto display = static_cast<Display*>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr));
+		if (!display)
+			fail("no-window", "POGUE_WINDOW_PARENT needs X11");
+		XSync(display, False);
+		s_x_error = XSetErrorHandler([](Display*, XErrorEvent*) { s_bad_parent = true; return 0; });
+		s_x_window = static_cast<XID>(SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
+		XReparentWindow(display, s_x_window, s_parent, 0, 0);
+		XSync(display, False);
+		XSetErrorHandler(x_error);
+		SDL_SetX11EventHook(x_event, nullptr);
+		if (s_bad_parent)
+			fail("no-window", fmt::format("there is no window %d to be a part of", s_parent));
+		SDL_ShowWindow(s_window);
+	}
+
 	void one_event(const SDL_Event& event)
 	{
 		if (event.type == s_wake_event)
 			return;
 		if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST && event.window.windowID == SDL_GetWindowID(s_window))
 			read_window();
-		if (pogue_overlay_sdl3_event(s_helper, &event))
+		if (!s_handler->takes(event) || pogue_overlay_sdl3_event(s_helper, &event))
 			return;
 		switch (event.type)
 		{
@@ -76,13 +141,12 @@ namespace
 				s_handler->quit();
 			return;
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
-			// Keys that are let go elsewhere aren't told
-			s_handler->menu(window::menu_open());
+			s_handler->focus_lost();
 			return;
 		case SDL_EVENT_KEY_DOWN:
 			if (event.key.scancode == SDL_SCANCODE_F11 || (event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT)))
 			{
-				if (!event.key.repeat)
+				if (!event.key.repeat && !s_parent)
 					SDL_SetWindowFullscreen(s_window, !(SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN));
 				return;
 			}
@@ -196,30 +260,41 @@ namespace
 
 namespace window
 {
-	void open(const std::string& title, bool windowed, bool opengl, WindowHandler& handler)
+	void open(const std::string& title, bool windowed, bool opengl, bool background, WindowHandler& handler)
 	{
 		s_handler = &handler;
 		s_opengl = opengl;
 		SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+		read_parent();
+		background |= s_parent != 0;
 		SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-		SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+		SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, background ? "1" : "0");
 		SDL_SetAppMetadata("ps3-pogue", PS3_POGUE_VERSION, "ps3-pogue");
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 			fail("no-window", "no window can be opened: "s + SDL_GetError());
 		if (const std::string_view driver = SDL_GetCurrentVideoDriver(); driver != "wayland" && driver != "x11")
 			fail("no-window", "no window can be opened: neither Wayland nor X11 is there");
-		if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
-			pogue_log.error("The controllers can't be read: %s", SDL_GetError());
+		const auto find_controllers = []
+		{
+			if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+				pogue_log.error("The controllers can't be read: %s", SDL_GetError());
+		};
+		if (!background)
+			find_controllers();
 		s_wake_event = SDL_RegisterEvents(1);
 
 		PogueOverlaySettings settings;
 		pogue_overlay_settings_init(&settings);
 		if (!title.empty())
 			settings.title = title.c_str();
+		if (s_parent)
+			settings.bar = false;
 		s_overlay = pogue_overlay_new(&settings);
 
 		SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (opengl ? SDL_WINDOW_OPENGL : SDL_WINDOW_VULKAN) | pogue_overlay_sdl3_window_flags(s_overlay);
-		if (!windowed)
+		if (s_parent)
+			flags |= SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS;
+		else if (!windowed)
 			flags |= SDL_WINDOW_FULLSCREEN;
 		if (opengl)
 		{
@@ -241,6 +316,8 @@ namespace window
 		s_window = SDL_CreateWindow(title.empty() ? "PlayStation 3" : title.c_str(), width, height, flags);
 		if (!s_window)
 			fail("no-window", "no window can be opened: "s + SDL_GetError());
+		if (s_parent)
+			enter_parent();
 		if (opengl)
 		{
 			s_first_window = SDL_CreateWindow("ps3-pogue", 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
@@ -250,9 +327,12 @@ namespace window
 			SDL_GL_MakeCurrent(nullptr, nullptr);
 		}
 		s_helper = pogue_overlay_sdl3_attach(s_overlay, s_window);
+		// The menu opens every controller it finds as it starts. Later ones it is told of, and takes() keeps the others' from it
+		if (background)
+			find_controllers();
 		read_window();
 		pogue_overlay_set_screenshot(s_overlay, true);
-		// We read the controllers only while the window has the input, so RPCS3 needn't ask
+		// SDL keeps from us what isn't for this window, so RPCS3 needn't ask
 		g_game_window_focused = true;
 	}
 
@@ -334,8 +414,16 @@ namespace window
 		return s_window;
 	}
 
+	bool in_parent()
+	{
+		return s_parent != 0;
+	}
+
 	int display_height()
 	{
+		// Of the picture in it, which keeps its shape
+		if (s_parent)
+			return std::min<int>(s_height, s_width * 9 / 16);
 		const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
 		return mode ? static_cast<int>(mode->h * (mode->pixel_density > 0 ? mode->pixel_density : 1.f)) : 1080;
 	}

@@ -3,12 +3,15 @@
 #include "common.h"
 #include "window.h"
 
+#include "Input/pad_thread.h"
 #include "Utilities/StrUtil.h"
 
 #include <array>
 #include <csignal>
 #include <map>
 #include <unistd.h>
+
+LOG_CHANNEL(pogue_log, "POGUE");
 
 namespace
 {
@@ -41,32 +44,86 @@ namespace
 	const std::map<std::string, int> axis_names = {{"lx", SDL_GAMEPAD_AXIS_LEFTX}, {"ly", SDL_GAMEPAD_AXIS_LEFTY}, {"rx", SDL_GAMEPAD_AXIS_RIGHTX}, {"ry", SDL_GAMEPAD_AXIS_RIGHTY},
 		{"l2", SDL_GAMEPAD_AXIS_LEFT_TRIGGER}, {"r2", SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}};
 
+	int number_of(void* pad)
+	{
+		return static_cast<int>(static_cast<VirtualPad*>(pad) - s_pads.data()) + 1;
+	}
+
+	void plug_one(VirtualPad& pad)
+	{
+		if (pad.id)
+			return;
+		SDL_VirtualJoystickDesc about;
+		SDL_INIT_INTERFACE(&about);
+		about.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+		about.naxes = SDL_GAMEPAD_AXIS_COUNT;
+		about.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+		about.name = "Test controller";
+		about.userdata = &pad;
+		about.Rumble = [](void* pad, Uint16 low, Uint16 high)
+		{
+			pogue_log.notice("Test controller %d: shakes %d %d", number_of(pad), low, high);
+			return true;
+		};
+		about.SetPlayerIndex = [](void* pad, int player)
+		{
+			pogue_log.notice("Test controller %d: light %d", number_of(pad), player + 1);
+		};
+		pad.id = SDL_AttachVirtualJoystick(&about);
+		pad.joystick = SDL_OpenJoystick(pad.id);
+		// A trigger that isn't pressed is at its lowest
+		SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+		SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
+	}
+
+	void unplug_one(VirtualPad& pad)
+	{
+		if (!pad.id)
+			return;
+		SDL_CloseJoystick(pad.joystick);
+		SDL_DetachVirtualJoystick(pad.id);
+		pad = {};
+	}
+
 	void plug(int count)
 	{
 		for (int i = 0; i < static_cast<int>(s_pads.size()); i++)
+			i < count ? plug_one(s_pads[i]) : unplug_one(s_pads[i]);
+	}
+
+	// plug NUMBER [SERIAL|- [PLACE]]
+	void plug(const std::vector<std::string>& w)
+	{
+		VirtualPad& pad = s_pads[std::atoi(w[1].c_str()) - 1];
+		plug_one(pad);
+		set_origin(pad.id, {w.size() > 2 && w[2] != "-" ? w[2] : "", w.size() > 3 ? w[3] : ""});
+	}
+
+	// What the game gets, and which of the test's controllers were opened to read them
+	void input()
+	{
+		std::string text;
+		if (const auto pads = pad::get_pad_thread(true))
 		{
-			VirtualPad& pad = s_pads[i];
-			if (i < count && !pad.id)
+			std::lock_guard lock(pad::g_pad_mutex);
+			for (usz i = 0; i < pads->GetPads().size(); i++)
 			{
-				SDL_VirtualJoystickDesc about;
-				SDL_INIT_INTERFACE(&about);
-				about.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-				about.naxes = SDL_GAMEPAD_AXIS_COUNT;
-				about.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-				about.name = "Test controller";
-				pad.id = SDL_AttachVirtualJoystick(&about);
-				pad.joystick = SDL_OpenJoystick(pad.id);
-				// A trigger that isn't pressed is at its lowest
-				SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
-				SDL_SetJoystickVirtualAxis(pad.joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
-			}
-			else if (i >= count && pad.id)
-			{
-				SDL_CloseJoystick(pad.joystick);
-				SDL_DetachVirtualJoystick(pad.id);
-				pad = {};
+				const Pad& pad = *pads->GetPads()[i];
+				if (!pad.is_connected())
+					continue;
+				text += fmt::format("%splayer %d:", text.empty() ? "" : ", ", i + 1);
+				for (usz k = 0; k < pad.m_buttons.size(); k++)
+					if (pad.m_buttons[k].m_pressed)
+						text += " " + std::to_string(k);
+				for (const AnalogStick& stick : pad.m_sticks)
+					text += fmt::format(" %d", stick.m_value);
 			}
 		}
+		text += "; open:";
+		for (VirtualPad& pad : s_pads)
+			if (pad.id && SDL_GetGamepadFromID(pad.id))
+				text += " " + std::to_string(number_of(&pad));
+		pogue_log.notice("Input: %s", text);
 	}
 
 	void hold(std::string name, bool down, f64 value)
@@ -99,6 +156,33 @@ namespace
 		event.key.key = SDL_GetKeyFromScancode(event.key.scancode, SDL_KMOD_NONE, false);
 		event.key.down = down;
 		SDL_PushEvent(&event);
+	}
+
+	// Changes a file of the data folder as RPCS3 and games do: file WHAT PATH [TEXT|OTHER-PATH]
+	void file(const std::string& what, const std::string& path, const std::string& more)
+	{
+		const std::string other = data_folder() + "/" + more;
+		const auto put = [&](bs_t<fs::open_mode> mode)
+		{
+			const fs::file f(path, mode);
+			return f && f.write(more.data(), more.size()) == more.size();
+		};
+		const auto read = [&]
+		{
+			const fs::file f(path);
+			return f && f.to_string() == more;
+		};
+		const auto replace = [&]
+		{
+			fs::pending_file f(path);
+			return f.file && f.file.write(more.data(), more.size()) == more.size() && f.commit();
+		};
+		const bool done = what == "write" ? put(fs::write) : what == "create" ? put(fs::write + fs::create) : what == "rewrite" ? put(fs::rewrite) :
+			what == "append" ? put(fs::write + fs::append) : what == "new" ? put(fs::write + fs::create + fs::excl) : what == "read" ? read() :
+			what == "replace" ? replace() : what == "truncate" ? fs::truncate_file(path, std::atoi(more.c_str())) : what == "times" ? fs::utime(path, 1, 1) :
+			what == "remove" ? fs::remove_file(path) : what == "folder" ? fs::create_dir(path) : what == "remove-folder" ? fs::remove_dir(path) :
+			what == "remove-all" ? fs::remove_all(path) : what == "rename" ? fs::rename(path, other, true) : what == "copy" ? fs::copy_file(path, other, true) : false;
+		pogue_log.notice("File: %s %s %s: %s", what, path.substr(data_folder().size() + 1), more, done ? "done" : fmt::format("%s", fs::g_tls_error));
 	}
 
 	bool known_button(const std::string& name)
@@ -144,13 +228,20 @@ namespace
 			plug(number(w, 1, 1));
 		else if (what == "unplug")
 		{
-			if (s_pads[0].id)
-			{
-				SDL_CloseJoystick(s_pads[0].joystick);
-				SDL_DetachVirtualJoystick(s_pads[0].id);
-				s_pads[0] = {};
-			}
+			unplug_one(s_pads[std::clamp(number(w, 1, 1), 1, 7) - 1]);
 		}
+		else if (what == "plug")
+			plug(w);
+		else if (what == "input")
+			input();
+		else if (what == "shake")
+		{
+			// As a game does it
+			if (const auto pads = pad::get_pad_thread(true))
+				pads->SetRumble(0, static_cast<u8>(number(w, 1, 255)), 0);
+		}
+		else if (what == "file")
+			file(w[1], data_folder() + "/" + w[2], w.size() > 3 ? w[3] : "");
 		else if (what == "shot")
 			s_host.shot(w[1], number(w, 2, 0));
 		else if (what == "run")
@@ -181,7 +272,7 @@ namespace
 	// A line of the script. Its turn, or after the line before with a "+"; gives when that is
 	u64 understand(const std::string& line, u64 last)
 	{
-		static const std::map<std::string, usz> commands = {{"press", 2}, {"hold", 2}, {"release", 2}, {"repeat", 4}, {"key", 2}, {"keydown", 2}, {"keyup", 2}, {"pads", 2}, {"unplug", 1},
+		static const std::map<std::string, usz> commands = {{"press", 2}, {"hold", 2}, {"release", 2}, {"repeat", 4}, {"key", 2}, {"keydown", 2}, {"keyup", 2}, {"pads", 2}, {"unplug", 1}, {"plug", 2}, {"input", 1}, {"shake", 1}, {"file", 3},
 			{"shot", 2}, {"run", 2}, {"follow", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"crash", 1}, {"quit", 1}};
 		std::vector<std::string> words = fmt::split(line.substr(0, line.find('#')), {" ", "\t", "\r"});
 		if (words.empty())
@@ -192,10 +283,14 @@ namespace
 		const auto known = words.empty() ? commands.end() : commands.find(words[0]);
 		if (known == commands.end() || words.size() < known->second || (known->second > 1 && (words[0] == "press" || words[0] == "hold" || words[0] == "release" || words[0] == "repeat") && !known_button(words[1])))
 			fail("bad-script", "not understood: " + line);
+		if (words[0] == "plug" && (words[1].size() != 1 || words[1][0] < '1' || words[1][0] > '7'))
+			fail("bad-script", "not understood: " + line);
 		last = after ? last + number : number;
 		// What is plugged in at the start is there before the game
 		if (last == 0 && words[0] == "pads")
 			plug(std::atoi(words[1].c_str()));
+		else if (last == 0 && words[0] == "plug")
+			plug(words);
 		else
 			s_steps.push_back({last, std::move(words)});
 		return last;

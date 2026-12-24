@@ -211,7 +211,11 @@ DATA=$work/packages/data play installed "$files/packages/game.pkg" 0 <<< "60 sho
 240 quit"; drawn "$work/installed/1.png" "an installed game's picture"
 part three; } > "$work/three.log" 2>&1 &
 { tests/network.sh "$work"; } > "$work/network.log" 2>&1 &
-finish info broken one two three network
+{ tests/links.sh "$work"; } > "$work/links.log" 2>&1 &
+finish info broken one two three network links
+# by itself, as what it presses has to arrive in time
+tests/players.sh "$work" > "$work/players.log" 2>&1
+finish players
 # nothing went to RPCS3's own folders
 [ -z "$(find "$work"/*/{.config,.cache,config}/rpcs3 2> /dev/null | head -1)" ] && ok || bad "RPCS3's own folders were used"
 else finish info broken; echo "no FIRMWARE given: nothing was started"; fi

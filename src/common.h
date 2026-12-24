@@ -26,6 +26,7 @@ struct Options
 	std::vector<std::pair<std::string, std::string>> core; // RPCS3's: "Section/Name", value
 	std::string recommended;                          // RPCS3's settings for this game (YAML)
 	std::vector<Patch> patches;
+	bool only_players = false;                        // devices that aren't in players are nobody's
 	bool windowed = false;
 	bool progress = false;
 };
@@ -46,6 +47,8 @@ int out_file();
 void restore_environment();
 // Makes sure of our folder, and that no other program uses it: a second one ends with "already-running"
 void lock_data();
+// Takes away files that weren't whole when the program ended (own.cpp)
+void clear_unfinished();
 // The same, and starts RPCS3's log there
 void open_data();
 // Does something with a file nobody has checked in a process of its own, with a limit to memory and time, and gives what it

@@ -7,10 +7,14 @@
 #include "Emu/system_config.h"
 #include "Input/pad_thread.h"
 #include "Input/product_info.h"
+#include "Utilities/StrUtil.h"
 #include "Utilities/Thread.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <mutex>
+#include <tuple>
 
 LOG_CHANNEL(pogue_log, "POGUE");
 
@@ -94,21 +98,173 @@ namespace
 	}
 }
 
-std::vector<std::pair<std::string, std::string>> list_controllers()
+// ---- which controller is which
+
+namespace
 {
-	std::vector<std::pair<std::string, std::string>> list;
-	std::map<std::string, int> alike;
+	std::map<SDL_JoystickID, Origin> s_origins; // of made-up ones
+
+	std::string line_of(const std::string& path, std::string_view beginning = {})
+	{
+		// A file of the kernel's: it has no size
+		std::ifstream file(path);
+		std::string line;
+		while (std::getline(file, line))
+			if (line.starts_with(beginning))
+				return line.substr(beginning.size());
+		return {};
+	}
+
+	// SDL tells a controller's serial number only once it is open, and opening one can change its lights. The kernel tells it anyway
+	Origin origin_of(SDL_JoystickID which)
+	{
+		if (const auto told = s_origins.find(which); told != s_origins.end())
+			return told->second;
+		const char* given = SDL_GetGamepadPathForID(which);
+		const std::string path = given ? given : "", name = path.substr(path.find_last_of('/') + 1);
+		Origin origin;
+		std::string folder, socket;
+		if (path.starts_with("/dev/input/event"))
+		{
+			folder = "/sys/class/input/" + name + "/device";
+			origin.serial = line_of(folder + "/uniq");
+			socket = line_of(folder + "/phys");
+		}
+		else if (path.starts_with("/dev/hidraw"))
+		{
+			folder = "/sys/class/hidraw/" + name + "/device";
+			origin.serial = line_of(folder + "/uevent", "HID_UNIQ=");
+			socket = line_of(folder + "/uevent", "HID_PHYS=");
+		}
+		else
+			return {{}, path};
+
+		// Where it hangs in the tree of devices, without the numbers that count up each time something is plugged in
+		if (char* real = ::realpath(folder.c_str(), nullptr))
+		{
+			for (std::string part : fmt::split(real, {"/"}))
+			{
+				if (part.starts_with("input"))
+					continue;
+				if (part.size() > 15 && part[4] == ':' && part[9] == ':' && part[14] == '.') // 0003:054C:0CE6.0007
+					part.resize(14);
+				else if (part.starts_with("hci"))
+					part.resize(std::min(part.find(':'), part.size()));
+				origin.place += "/" + part;
+			}
+			std::free(real);
+		}
+		if (!origin.place.empty() || !socket.empty())
+			origin.place += " " + socket;
+		return origin;
+	}
+}
+
+void set_origin(SDL_JoystickID which, Origin origin)
+{
+	s_origins[which] = std::move(origin);
+}
+
+const std::string& Names::know(SDL_JoystickID which, const std::string& model, Origin origin)
+{
+	const auto count = std::count_if(m_known.begin(), m_known.end(), [&](const Known& k) { return k.model == model; });
+	return m_known.emplace_back(which, model, count ? model + "#" + std::to_string(count + 1) : model, std::move(origin)).id;
+}
+
+std::vector<Names::Found> Names::start()
+{
+	struct Plugged
+	{
+		std::string model;
+		Origin origin;
+		SDL_JoystickID which;
+	};
+	std::vector<Plugged> plugged;
 	int count = 0;
 	SDL_JoystickID* ids = SDL_GetGamepads(&count);
 	for (int i = 0; ids && i < count; i++)
+		plugged.emplace_back(guid(ids[i]), origin_of(ids[i]), ids[i]);
+	SDL_free(ids);
+	// Only alike ones change places
+	for (usz i = 0; i < plugged.size(); i++)
+		for (usz k = i + 1; k < plugged.size(); k++)
+			if (plugged[i].model == plugged[k].model && std::tie(plugged[k].origin, plugged[k].which) < std::tie(plugged[i].origin, plugged[i].which))
+				std::swap(plugged[i], plugged[k]);
+	std::vector<Found> found;
+	for (const Plugged& p : plugged)
+		found.emplace_back(p.which, know(p.which, p.model, p.origin));
+	return found;
+}
+
+const std::string& Names::add(SDL_JoystickID which, bool keep)
+{
+	for (const Known& known : m_known)
+		if (known.which == which)
+			return known.id;
+	const std::string model = guid(which);
+	Origin origin = origin_of(which);
+
+	// The likeliest of those that are gone. A serial number is sometimes known only a moment later
+	Known* best = nullptr;
+	int best_fit = 0;
+	for (Known& known : m_known)
 	{
-		std::string id = guid(ids[i]);
-		if (const int number = ++alike[id]; number > 1)
-			id += "#" + std::to_string(number);
-		const char* name = SDL_GetGamepadNameForID(ids[i]);
+		if (known.which || known.model != model)
+			continue;
+		const bool same_place = !origin.place.empty() && known.origin.place == origin.place;
+		const bool same_serial = known.origin.serial == origin.serial, unsure = known.origin.serial.empty() || origin.serial.empty();
+		const int fit = !keep ? 1 : same_serial ? (same_place ? 4 : 2) : unsure ? (same_place ? 3 : 1) : 0;
+		if (fit > best_fit)
+		{
+			best = &known;
+			best_fit = fit;
+		}
+	}
+	if (!best)
+		return know(which, model, std::move(origin));
+	best->which = which;
+	if (origin.serial.empty() && keep)
+		origin.serial = best->origin.serial;
+	best->origin = std::move(origin);
+	return best->id;
+}
+
+void Names::remove(SDL_JoystickID which)
+{
+	for (Known& known : m_known)
+		if (known.which == which)
+			known.which = 0;
+}
+
+std::string Names::of(SDL_JoystickID which) const
+{
+	for (const Known& known : m_known)
+		if (known.which == which)
+			return known.id;
+	return {};
+}
+
+namespace
+{
+	// Some take a moment to be found
+	void wait_for_controllers()
+	{
+		for (int i = 0; i < 6; i++)
+		{
+			SDL_PumpEvents();
+			SDL_Delay(50);
+		}
+	}
+}
+
+std::vector<std::pair<std::string, std::string>> list_controllers()
+{
+	std::vector<std::pair<std::string, std::string>> list;
+	for (const auto& [which, id] : Names().start())
+	{
+		const char* name = SDL_GetGamepadNameForID(which);
 		list.emplace_back(id, name ? name : "Controller");
 	}
-	SDL_free(ids);
 	return list;
 }
 
@@ -117,12 +273,7 @@ int command_controllers()
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 	if (!SDL_Init(SDL_INIT_GAMEPAD))
 		fail("controllers-failed", "the controllers can't be read: "s + SDL_GetError());
-	// Some take a moment to be found
-	for (int i = 0; i < 6; i++)
-	{
-		SDL_PumpEvents();
-		SDL_Delay(50);
-	}
+	wait_for_controllers();
 	std::string json;
 	for (const auto& [id, name] : list_controllers())
 		json += (json.empty() ? "\n  {\"id\": " : ",\n  {\"id\": ") + in_quotes(id) + ", \"name\": " + in_quotes(name) + "}";
@@ -130,24 +281,44 @@ int command_controllers()
 	leave(0);
 }
 
-void Input::start(const std::vector<std::pair<std::string, int>>& chosen, bool rumble, bool motion)
+void Input::start(const std::vector<std::pair<std::string, int>>& chosen, bool rumble, bool motion, bool only, bool background)
 {
 	for (const auto& [id, player] : chosen)
 		m_players[id] = player - 1;
 	s_rumble = rumble;
 	m_motion = motion;
-	int count = 0;
-	SDL_JoystickID* ids = SDL_GetGamepads(&count);
-	for (int i = 0; ids && i < count; i++)
-		add(ids[i]);
-	SDL_free(ids);
+	m_only = only;
+	m_background = background;
+	if (only)
+		wait_for_controllers(); // as "controllers" does: other copies have to see the same ones
+	for (const Names::Found& found : m_names.start())
+		add(found.which);
 	publish();
 }
 
-u32 Input::player_of(const std::string& id) const
+std::optional<u32> Input::player_of(const std::string& id) const
 {
-	const auto found = m_players.find(id);
-	return found == m_players.end() ? 0 : found->second;
+	if (const auto found = m_players.find(id); found != m_players.end())
+		return found->second;
+	return m_only ? std::nullopt : std::optional<u32>(0);
+}
+
+bool Input::takes(const SDL_Event& e)
+{
+	if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_FINGER_DOWN)
+	{
+		// All of these have it at the same place
+		const SDL_JoystickID which = e.gdevice.which;
+		if (e.type == SDL_EVENT_GAMEPAD_ADDED)
+			m_names.add(which, m_only);
+		const std::string id = m_names.of(which);
+		if (e.type == SDL_EVENT_GAMEPAD_REMOVED)
+			m_names.remove(which);
+		return !m_only || (!id.empty() && player_of(id));
+	}
+	const bool typed = (e.type >= SDL_EVENT_KEY_DOWN && e.type < SDL_EVENT_JOYSTICK_AXIS_MOTION) || (e.type >= SDL_EVENT_FINGER_DOWN && e.type < SDL_EVENT_CLIPBOARD_UPDATE) ||
+		(e.type >= SDL_EVENT_PEN_PROXIMITY_IN && e.type <= SDL_EVENT_PEN_AXIS);
+	return !typed || player_of("keyboard");
 }
 
 void Input::add(SDL_JoystickID which)
@@ -155,13 +326,16 @@ void Input::add(SDL_JoystickID which)
 	if (m_pads.contains(which))
 		return;
 	Pad pad;
+	pad.id = m_names.of(which);
+	const std::optional<u32> player = player_of(pad.id);
+	if (!player)
+	{
+		pogue_log.notice("Controller %s: not this copy's", pad.id);
+		return;
+	}
 	if (!(pad.gamepad = SDL_OpenGamepad(which)))
 		return;
-	const std::string base = guid(which);
-	pad.id = base;
-	for (int number = 2; std::any_of(m_pads.begin(), m_pads.end(), [&](const auto& other) { return other.second.id == pad.id; }); number++)
-		pad.id = base + "#" + std::to_string(number);
-	pad.player = player_of(pad.id);
+	pad.player = *player;
 	if (m_motion && SDL_GamepadHasSensor(pad.gamepad, SDL_SENSOR_ACCEL))
 	{
 		pad.has_motion = SDL_SetGamepadSensorEnabled(pad.gamepad, SDL_SENSOR_ACCEL, true);
@@ -232,6 +406,15 @@ void Input::release()
 	publish();
 }
 
+void Input::focus_lost()
+{
+	// Keys that are let go elsewhere aren't told. Nor are a controller's buttons, unless they are heard there too
+	if (!m_background)
+		return release();
+	m_keys.clear();
+	publish();
+}
+
 void Input::look_again()
 {
 	for (auto& [which, pad] : m_pads)
@@ -254,14 +437,16 @@ void Input::publish()
 
 	// There is always somebody
 	state[0].connected = true;
-	const u32 typist = player_of("keyboard");
-	state[typist].connected = true;
-	const auto down = [&](SDL_Scancode code) { const auto found = m_keys.find(code); return found != m_keys.end() && found->second; };
-	for (const Key& key : keys)
-		if (down(key.code))
-			press(typist, key.button, 255);
-	for (const StickKey& key : stick_keys)
-		move(typist, key.stick, f32(down(key.more)) - f32(down(key.less)));
+	if (const std::optional<u32> typist = player_of("keyboard"))
+	{
+		state[*typist].connected = true;
+		const auto down = [&](SDL_Scancode code) { const auto found = m_keys.find(code); return found != m_keys.end() && found->second; };
+		for (const Key& key : keys)
+			if (down(key.code))
+				press(*typist, key.button, 255);
+		for (const StickKey& key : stick_keys)
+			move(*typist, key.stick, f32(down(key.more)) - f32(down(key.less)));
+	}
 
 	for (const auto& [which, pad] : m_pads)
 	{

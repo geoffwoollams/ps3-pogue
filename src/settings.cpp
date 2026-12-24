@@ -67,6 +67,8 @@ namespace
 			{"volume", nullptr, "0 to 100; as it was last time without it", {}, 0, 100},
 			{"rumble", nullptr, "Vibration", {{"on", nullptr}, {"off", nullptr}}},
 			{"motion", nullptr, "The controller's motion sensors, if it has any", {{"on", nullptr}, {"off", nullptr}}},
+			{"only_players", nullptr, "on: as --only-players, nothing but the devices --player names is used, whether the window is in front or not",
+				{{"off", nullptr}, {"on", nullptr}}},
 			{"show_fps", "Video/Performance Overlay/Enabled", "Pictures a second in the corner",
 				{{"off", "false"}, {"on", "true"}}},
 			{"graphics_card", nullptr, "Which, where there are two: auto and fast take the faster",

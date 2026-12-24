@@ -25,6 +25,7 @@ ps3-pogue controllers              # the controllers plugged in (JSON)
 ps3-pogue launch PATH              # shows the game, returns when it ends
     --title NAME         the window's title
     --player DEVICE=N    gives a controller's id, or keyboard, to player N; the rest are player 1's
+    --only-players       the rest are ignored; those named are heard while another window is in front
     --windowed           starts in a window rather than full screen
     --set NAME=VALUE     a setting
     --recommended FILE   RPCS3's settings for this game, under those of --set

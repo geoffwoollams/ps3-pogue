@@ -20,6 +20,7 @@ namespace
 		"  ps3-pogue launch PATH [OPTION]...        shows the game, returns when it ends\n"
 		"      --title NAME          the window's title\n"
 		"      --player DEVICE=N     gives a controller's id, or keyboard, to player N; the rest are player 1's\n"
+		"      --only-players        the rest are ignored; those named are heard while another window is in front\n"
 		"      --windowed            starts in a window rather than full screen\n"
 		"      --set NAME=VALUE      a setting\n"
 		"      --recommended FILE    RPCS3's settings for this game (YAML), under those of --set\n"
@@ -111,6 +112,8 @@ int main(int argc, char** argv)
 				fail("bad-player", "a PlayStation 3 has players 1 to 7, not " + number);
 			options.players.emplace_back(device, number[0] - '0');
 		}
+		else if (arg == "--only-players" && launch)
+			options.only_players = true;
 		else if (arg == "--set" && launch)
 		{
 			const auto [name, text] = halves(value(), '=', false, "--set");

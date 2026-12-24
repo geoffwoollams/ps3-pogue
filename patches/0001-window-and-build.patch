@@ -84,6 +84,179 @@ index a733c79..0c56353 100644
  			list (APPEND LLVM_ADDITIONAL_LIBS IntelJITEvents)
  		endif()
  
+diff --git a/Utilities/File.cpp b/Utilities/File.cpp
+index 4e640e2..95975c7 100644
+--- a/Utilities/File.cpp
++++ b/Utilities/File.cpp
+@@ -314,6 +314,8 @@ namespace fs
+ {
+ 	thread_local error g_tls_error = error::ok;
+ 
++	constinit bool (*g_before_change)(const std::string& path, change what) = nullptr;
++
+ 	class device_manager final
+ 	{
+ 		mutable shared_mutex m_mutex{};
+@@ -1475,6 +1477,19 @@ bool fs::statfs(const std::string& path, fs::device_stat& info)
+ 	return true;
+ }
+ 
++#ifndef _WIN32
++static bool may_change(const std::string& path, fs::change what)
++{
++	if (!fs::g_before_change || fs::g_before_change(path, what))
++	{
++		return true;
++	}
++
++	fs::g_tls_error = to_error(errno);
++	return false;
++}
++#endif
++
+ bool fs::create_dir(const std::string& path)
+ {
+ 	if (auto device = get_virtual_device(path))
+@@ -1499,6 +1514,11 @@ bool fs::create_dir(const std::string& path)
+ 
+ 	return true;
+ #else
++	if (!may_change(path, change::add))
++	{
++		return false;
++	}
++
+ 	if (::mkdir(path.c_str(), S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH) != 0)
+ 	{
+ 		g_tls_error = to_error(errno);
+@@ -1552,6 +1572,11 @@ bool fs::remove_dir(const std::string& path)
+ 		return false;
+ 	}
+ #else
++	if (!may_change(path, change::remove_folder))
++	{
++		return false;
++	}
++
+ 	if (::rmdir(path.c_str()) != 0)
+ 	{
+ 		g_tls_error = to_error(errno);
+@@ -1579,6 +1604,11 @@ bool fs::create_symlink(const std::string& path, const std::string& target)
+ 
+ 	return true;
+ #else
++	if (!may_change(path, change::add))
++	{
++		return false;
++	}
++
+ 	if (::symlink(target.c_str(), path.c_str()) != 0)
+ 	{
+ 		g_tls_error = to_error(errno);
+@@ -1664,6 +1694,11 @@ bool fs::rename(const std::string& from, const std::string& to, bool overwrite)
+ 	return true;
+ #else
+ 
++	if (!may_change(from, change::remove) || !may_change(to, change::add) || !may_change(to, change::remove_folder))
++	{
++		return false;
++	}
++
+ #ifdef __linux__
+ 	if (syscall(SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), overwrite ? 0 : 1 /* RENAME_NOREPLACE */) == 0)
+ 	{
+@@ -1721,6 +1756,12 @@ bool fs::copy_file(const std::string& from, const std::string& to, bool overwrit
+ 		return false;
+ 	}
+ 
++	if (!may_change(to, change::add) || (overwrite && !may_change(to, change::empty)))
++	{
++		::close(input);
++		return false;
++	}
++
+ 	const int output = ::open(to.c_str(), O_WRONLY | O_CREAT | (overwrite ? O_TRUNC : O_EXCL), S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+ 	if (output == -1)
+ 	{
+@@ -1810,6 +1851,11 @@ bool fs::remove_file(const std::string& path)
+ 
+ 	return true;
+ #else
++	if (!may_change(path, change::remove))
++	{
++		return false;
++	}
++
+ 	if (::unlink(path.c_str()) != 0)
+ 	{
+ 		g_tls_error = to_error(errno);
+@@ -1849,6 +1895,11 @@ bool fs::truncate_file(const std::string& path, u64 length)
+ 	CloseHandle(handle);
+ 	return true;
+ #else
++	if (!may_change(path, length ? change::write : change::empty))
++	{
++		return false;
++	}
++
+ 	if (::truncate(path.c_str(), length) != 0)
+ 	{
+ 		g_tls_error = to_error(errno);
+@@ -1907,6 +1958,11 @@ bool fs::utime(const std::string& path, s64 atime, s64 mtime)
+ 	buf.actime = atime;
+ 	buf.modtime = mtime;
+ 
++	if (!may_change(path, change::times))
++	{
++		return false;
++	}
++
+ 	if (::utime(path.c_str(), &buf) != 0)
+ 	{
+ 		g_tls_error = to_error(errno);
+@@ -2097,6 +2153,16 @@ fs::file::file(const std::string& path, bs_t<open_mode> mode)
+ 	if (mode & fs::trunc && !(mode & fs::lock)) flags |= O_TRUNC;
+ 	if (mode & fs::excl) flags |= O_EXCL;
+ 
++	if (mode & fs::create && !may_change(path, change::add))
++	{
++		return;
++	}
++
++	if (mode & (fs::write + fs::trunc) && !(mode & fs::excl) && !may_change(path, mode & fs::trunc ? change::empty : mode & fs::create ? change::create : change::write))
++	{
++		return;
++	}
++
+ 	int perm = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+ 
+ 	if (mode & fs::write && mode & fs::unread)
+diff --git a/Utilities/File.h b/Utilities/File.h
+index d679c60..466140c 100644
+--- a/Utilities/File.h
++++ b/Utilities/File.h
+@@ -726,6 +726,21 @@ namespace fs
+ 	// Error code returned
+ 	extern thread_local error g_tls_error;
+ 
++	// What will be done with a path
++	enum class change : uint
++	{
++		add,           // something new is made there, if there is nothing
++		create,        // written to, and made if it isn't there
++		write,         // written to
++		empty,         // emptied
++		times,         // gets other times
++		remove,        // removed or renamed
++		remove_folder, // a folder is removed or replaced
++	};
++
++	// If set, asked before anything is changed. False: it can't be, and errno says why
++	extern bool (*g_before_change)(const std::string& path, change what);
++
+ 	template <typename T>
+ 	struct container_stream final : file_base
+ 	{
 diff --git a/rpcs3/CMakeLists.txt b/rpcs3/CMakeLists.txt
 index 55ff94e..9cdd7a7 100644
 --- a/rpcs3/CMakeLists.txt
@@ -971,10 +1144,20 @@ index 9c82d58..5fa2b0c 100644
  	u64 m_last_heap_sync_time = 0;
  	u32 m_texbuffer_view_size = 0;
 diff --git a/rpcs3/Emu/RSX/VK/VKPresent.cpp b/rpcs3/Emu/RSX/VK/VKPresent.cpp
-index 2841145..7573dc4 100644
+index 2841145..5dcee9c 100644
 --- a/rpcs3/Emu/RSX/VK/VKPresent.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKPresent.cpp
-@@ -110,6 +110,8 @@ bool VKGSRender::reinitialize_swapchain()
+@@ -46,7 +46,8 @@ bool VKGSRender::reinitialize_swapchain()
+ 	// Reject requests to acquire new swapchain if the window is minimized
+ 	// The NVIDIA driver will spam VK_ERROR_OUT_OF_DATE_KHR if you try to acquire an image from the swapchain and the window is minimized
+ 	// However, any attempt to actually renew the swapchain will crash the driver with VK_ERROR_DEVICE_LOST while the window is in this state
+-	if (m_swapchain_dims.width == 0 || m_swapchain_dims.height == 0)
++	// Without a window there can't be one either, and the game goes on until it is ended
++	if (m_swapchain_dims.width == 0 || m_swapchain_dims.height == 0 || m_swapchain->is_lost())
+ 	{
+ 		swapchain_unavailable = true;
+ 		return false;
+@@ -110,6 +111,8 @@ bool VKGSRender::reinitialize_swapchain()
  		swapchain_unavailable = true;
  		return false;
  	}
@@ -983,7 +1166,7 @@ index 2841145..7573dc4 100644
  
  	// Re-initialize CPU frame contexts
  	m_max_async_frames = m_swapchain->get_swap_image_count();
-@@ -121,18 +123,8 @@ bool VKGSRender::reinitialize_swapchain()
+@@ -121,18 +124,8 @@ bool VKGSRender::reinitialize_swapchain()
  	m_current_queue_index = 0;
  	m_current_frame = &m_frame_context_storage[0];
  
@@ -1004,7 +1187,7 @@ index 2841145..7573dc4 100644
  
  	// Will have to block until rendering is completed
  	vk::fence resize_fence(*m_device);
-@@ -454,7 +446,7 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+@@ -454,7 +447,7 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
  	}
  
  	// Check swapchain condition/status
@@ -1013,7 +1196,26 @@ index 2841145..7573dc4 100644
  	{
  		if (m_swapchain_dims.width != m_frame->client_width() + 0u ||
  			m_swapchain_dims.height != m_frame->client_height() + 0u)
-@@ -665,14 +657,15 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+@@ -622,6 +615,18 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+ 	u64 timeout = m_swapchain->get_swap_image_count() <= 2? 0ull: 100000000ull;
+ 	while (VkResult status = m_swapchain->acquire_next_swapchain_image(m_current_frame->acquire_signal_semaphore, timeout, &m_current_frame->present_image))
+ 	{
++		if (status == VK_ERROR_SURFACE_LOST_KHR || (status == VK_ERROR_OUT_OF_DATE_KHR && m_swapchain->is_lost()))
++		{
++			// As above for a swapchain that can't be used
++			swapchain_unavailable = true;
++			m_current_frame->swap_command_buffer = m_current_command_buffer;
++			flush_command_queue(true);
++			vk::advance_frame_counter();
++			frame_context_cleanup(m_current_frame);
++			m_frame->flip(m_context);
++			return false;
++		}
++
+ 		switch (status)
+ 		{
+ 		case VK_TIMEOUT:
+@@ -665,14 +670,15 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
  
  	// Calculate output dimensions. Done after swapchain acquisition in case it was recreated.
  	areai aspect_ratio;
@@ -1032,7 +1234,7 @@ index 2841145..7573dc4 100644
  	}
  
  	// Blit contents to screen..
-@@ -817,6 +810,16 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
+@@ -817,6 +823,16 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
  	}
  #endif
  
@@ -1049,11 +1251,37 @@ index 2841145..7573dc4 100644
  	if (!image_to_flip || aspect_ratio.x1 || aspect_ratio.y1)
  	{
  		// Clear the window background to black
+diff --git a/rpcs3/Emu/RSX/VK/vkutils/swapchain.cpp b/rpcs3/Emu/RSX/VK/vkutils/swapchain.cpp
+index 2fd2dc0..a167525 100644
+--- a/rpcs3/Emu/RSX/VK/vkutils/swapchain.cpp
++++ b/rpcs3/Emu/RSX/VK/vkutils/swapchain.cpp
+@@ -192,6 +192,12 @@ namespace vk
+ 		return { surface_descriptors, false };
+ 	}
+ 
++	bool swapchain_WSI::is_lost()
++	{
++		VkSurfaceCapabilitiesKHR ignored = {};
++		return vkGetPhysicalDeviceSurfaceCapabilitiesKHR(dev.gpu(), m_surface, &ignored) == VK_ERROR_SURFACE_LOST_KHR;
++	}
++
+ 	bool swapchain_WSI::init()
+ 	{
+ 		if (dev.get_present_queue() == VK_NULL_HANDLE)
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h b/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h
-index aaf8426..2c3c1fc 100644
+index aaf8426..b4f2109 100644
 --- a/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h
 +++ b/rpcs3/Emu/RSX/VK/vkutils/swapchain_core.h
-@@ -75,6 +75,10 @@ namespace vk
+@@ -61,6 +61,8 @@ namespace vk
+ 		virtual VkResult acquire_next_swapchain_image(VkSemaphore semaphore, u64 timeout, u32* result) = 0;
+ 		virtual void end_frame(command_buffer& cmd, u32 index) = 0;
+ 		virtual VkResult present(VkSemaphore semaphore, u32 index) = 0;
++		// Whether the window was destroyed
++		virtual bool is_lost() { return false; }
+ 		virtual VkImageLayout get_optimal_present_layout() const = 0;
+ 
+ 		virtual bool supports_automatic_wm_reports() const
+@@ -75,6 +77,10 @@ namespace vk
  			return init();
  		}
  
@@ -1064,6 +1292,14 @@ index aaf8426..2c3c1fc 100644
  		const vk::render_device& get_device()
  		{
  			return dev;
+@@ -190,6 +196,7 @@ namespace vk
+ 		void destroy(bool = true) override;
+ 
+ 		std::pair<VkSurfaceCapabilitiesKHR, bool> init_surface_capabilities();
++		bool is_lost() override;
+ 
+ 		using WSI_swapchain_base::init;
+ 		bool init() override;
 diff --git a/rpcs3/Emu/System.cpp b/rpcs3/Emu/System.cpp
 index 570b9db..23829d7 100644
 --- a/rpcs3/Emu/System.cpp

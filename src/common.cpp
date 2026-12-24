@@ -227,6 +227,7 @@ void lock_data()
 		::usleep(100'000);
 	}
 
+	clear_unfinished();
 	if (fs::get_config_dir() != folder + "/rpcs3/")
 		fail("data-folder", "RPCS3 would use " + fs::get_config_dir());
 }
