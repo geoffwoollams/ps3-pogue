@@ -49,7 +49,8 @@ lines $third/unordered_dense/include/unordered_dense.h | show "unordered_dense: 
 show "yaml-cpp: LICENSE" < $third/yaml-cpp/yaml-cpp/LICENSE
 show "zlib: LICENSE" < $third/zlib/zlib/LICENSE
 show "Zstandard: LICENSE" < $third/zstd/zstd/LICENSE
-image /usr/share/licences/SDL3/LICENSE.txt | show "SDL: LICENSE.txt"
+grep -q "SDL3-3\.4\.14" docker/Dockerfile || { echo "scripts/sdl.txt is of another SDL" >&2; exit 1; }
+cat scripts/sdl.txt
 image /usr/share/licences/Vulkan-Headers/LICENSE.md | show "Vulkan headers, under the MIT License: LICENSE.md"
 image /usr/share/doc/libglew-dev/copyright | show "GLEW: copyright"
 image /usr/share/doc/llvm-22-dev/copyright | show "LLVM: copyright"
