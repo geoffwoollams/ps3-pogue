@@ -88,13 +88,15 @@ namespace
 			::kill(::getpid(), SIGTERM);
 	}
 
-	int (*s_x_error)(Display*, XErrorEvent*) = nullptr;
-
-	int x_error(Display* display, XErrorEvent* event)
+	// Xlib's own handler ends the program for any error, such as SDL's question about a screen that has just been unplugged
+	int on_x_error(Display*, XErrorEvent* event)
 	{
+		static std::atomic<int> told = 0;
 		if (event->resourceid == s_x_window)
 			window_gone();
-		return s_window_gone ? 0 : s_x_error(display, event);
+		else if (!s_window_gone && told < 5 && told++ < 5)
+			pogue_log.warning("X11 error %d, request %d.%d, about 0x%x", event->error_code, event->request_code, event->minor_code, event->resourceid);
+		return 0;
 	}
 
 	bool x_event(void*, XEvent* event)
@@ -112,11 +114,11 @@ namespace
 		if (!display)
 			fail("no-window", "POGUE_WINDOW_PARENT needs X11");
 		XSync(display, False);
-		s_x_error = XSetErrorHandler([](Display*, XErrorEvent*) { s_bad_parent = true; return 0; });
+		XSetErrorHandler([](Display*, XErrorEvent*) { s_bad_parent = true; return 0; });
 		s_x_window = static_cast<XID>(SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
 		XReparentWindow(display, s_x_window, s_parent, 0, 0);
 		XSync(display, False);
-		XSetErrorHandler(x_error);
+		XSetErrorHandler(on_x_error);
 		SDL_SetX11EventHook(x_event, nullptr);
 		if (s_bad_parent)
 			fail("no-window", fmt::format("there is no window %d to be a part of", s_parent));
@@ -412,6 +414,14 @@ namespace window
 	SDL_Window* sdl()
 	{
 		return s_window;
+	}
+
+	void x_error()
+	{
+		const auto display = static_cast<Display*>(SDL_GetPointerProperty(SDL_GetWindowProperties(s_window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr));
+		XWindowAttributes unused;
+		if (display)
+			XGetWindowAttributes(display, 0x1ffffffe, &unused);
 	}
 
 	bool in_parent()

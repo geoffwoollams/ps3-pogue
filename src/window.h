@@ -44,6 +44,8 @@ namespace window
 	SDL_Window* sdl();
 	// Whether ours is a part of another program's window (POGUE_WINDOW_PARENT): that one gives it its place and size
 	bool in_parent();
+	// For tests: asks X11 about a window that doesn't exist
+	void x_error();
 	// The display's, or that of our part
 	int display_height();
 

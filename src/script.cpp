@@ -263,6 +263,8 @@ namespace
 			s_host.report();
 		else if (what == "term")
 			::kill(::getpid(), SIGTERM);
+		else if (what == "xerror")
+			window::x_error();
 		else if (what == "crash")
 			std::abort();
 		else if (what == "quit")
@@ -273,7 +275,7 @@ namespace
 	u64 understand(const std::string& line, u64 last)
 	{
 		static const std::map<std::string, usz> commands = {{"press", 2}, {"hold", 2}, {"release", 2}, {"repeat", 4}, {"key", 2}, {"keydown", 2}, {"keyup", 2}, {"pads", 2}, {"unplug", 1}, {"plug", 2}, {"input", 1}, {"shake", 1}, {"file", 3},
-			{"shot", 2}, {"run", 2}, {"follow", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"crash", 1}, {"quit", 1}};
+			{"shot", 2}, {"run", 2}, {"follow", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"xerror", 1}, {"crash", 1}, {"quit", 1}};
 		std::vector<std::string> words = fmt::split(line.substr(0, line.find('#')), {" ", "\t", "\r"});
 		if (words.empty())
 			return last;

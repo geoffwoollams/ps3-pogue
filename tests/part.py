@@ -139,6 +139,12 @@ copies[right].known = len(copies[right].log())
 resize(right, 1280, 800)
 check("the other gets the screen", copies[right].wait("The window is 1280 x 800"))
 seen(right, "whole")
+# X11 has nothing to say about a window or a screen that has just gone. That doesn't end the game
+copies[right].known = len(copies[right].log())
+copies[right].do(*["0 xerror"] * 8, "+60 menu")
+check("the game goes on after an error of X11's", copies[right].wait("The menu is open"))
+told = [line for line in copies[right].log() if "X11 error 3" in line]
+check("the first of X11's errors are in the log", len(told) == 5, told)
 copies[right].program.terminate()
 check("SIGTERM ends the other with 0", copies[right].program.wait(60) == 0, copies[right].program.returncode)
 
