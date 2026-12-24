@@ -260,6 +260,29 @@ namespace
 	};
 }
 
+// SDL's own pointer to the function in libdecor, which draws the window's frame where the desktop doesn't. Null without libdecor
+extern "C" int (*WAYLAND_libdecor_dispatch)(struct libdecor*, int timeout);
+
+namespace
+{
+	int (*s_libdecor_dispatch)(struct libdecor*, int) = nullptr;
+
+	// SDL waits here for the window's first event without a time limit. When SDL's thread for the pointer has read that event already,
+	// libdecor handles it and then waits for another, which doesn't come. SDL looks again each time this returns
+	int dispatch_libdecor(struct libdecor* context, int timeout)
+	{
+		return s_libdecor_dispatch(context, timeout < 0 ? 50 : timeout);
+	}
+
+	void limit_libdecor()
+	{
+		if (!WAYLAND_libdecor_dispatch || WAYLAND_libdecor_dispatch == dispatch_libdecor)
+			return;
+		s_libdecor_dispatch = WAYLAND_libdecor_dispatch;
+		WAYLAND_libdecor_dispatch = dispatch_libdecor;
+	}
+}
+
 namespace window
 {
 	void open(const std::string& title, bool windowed, bool opengl, bool background, WindowHandler& handler)
@@ -276,6 +299,7 @@ namespace window
 			fail("no-window", "no window can be opened: "s + SDL_GetError());
 		if (const std::string_view driver = SDL_GetCurrentVideoDriver(); driver != "wayland" && driver != "x11")
 			fail("no-window", "no window can be opened: neither Wayland nor X11 is there");
+		limit_libdecor();
 		const auto find_controllers = []
 		{
 			if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))

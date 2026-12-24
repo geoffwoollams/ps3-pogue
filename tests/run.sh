@@ -115,7 +115,7 @@ play() {
     # so that a slow computer has every picture whole
     [ "$status" != 0 ] || set -- --set shaders=wait "$@"
     quiet env HOME="$dir" XDG_CONFIG_HOME="$dir/config" XDG_CACHE_HOME="$dir/cache" SDL_AUDIO_DRIVER=dummy PS3_POGUE_DATA="${DATA:-$dir/data}" PS3_POGUE_SCRIPT="$dir/script" \
-        timeout -k 5 280 "$program" launch "$path" --windowed --progress --set core.Audio/Renderer=Null "$@" > "$dir/out" 2> "$dir/err"
+        LATE_FILE="$dir/late" timeout -k 5 280 env ${PRELOAD:+LD_PRELOAD="$PRELOAD"} "$program" launch "$path" --windowed --progress --set core.Audio/Renderer=Null "$@" > "$dir/out" 2> "$dir/err"
     same $? "$status" "$name's exit status"
 }
 code() { same "$(json "$work/$1/out" 'd["error"]["code"]')" "$2" "$1's code"; }
@@ -196,6 +196,10 @@ part one; } > "$work/one.log" 2>&1 &
 [ -d "$files/images" ] && { play image "$files/images/key" 0 <<< "60 shot @1.png
 240 quit"; drawn "$work/image/1.png" "an encrypted image's picture"; }
 play crash "$disc" 1 <<< "60 crash"; code crash crashed
+# the window's first event read by another thread before libdecor looks for it
+if cc -shared -fPIC tests/late.c -o "$work/late.so" -ldl; then
+    PRELOAD=$work/late.so play late "$disc" 0 <<< "60 quit"; [ -s "$work/late/late" ] && ok || bad "nothing was late"
+else bad "tests/late.c doesn't compile"; fi
 # the same data folder twice
 fresh "$work/twice"
 DATA=$work/twice play twice-1 "$disc" 0 <<< "600 quit" & sleep 5
