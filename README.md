@@ -25,7 +25,9 @@ A game is a disc's folder (with `PS3_GAME` in it), an `.iso`, an installed game'
 [its support pages](https://www.playstation.com/en-us/support/hardware/ps3/system-software/). Pogue downloads it from there by itself.
 
 **The first start of a game takes minutes**, because the game is translated for this computer. A bar shows how far that is.
-Later starts take seconds.
+What was translated is kept (on ARM64 a part isn't), so later starts take seconds. That takes from tens to some hundred MB a game, in the
+folder `~/.local/share/ps3-pogue/cache`, which can be deleted: the next start is then a long one again. After an update of ps3-pogue a
+part is translated anew.
 
 **Encrypted images** need their key beside them, with the same name and `.dkey` or `.key`.
 

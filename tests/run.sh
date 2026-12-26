@@ -200,6 +200,29 @@ play crash "$disc" 1 <<< "60 crash"; code crash crashed
 if cc -shared -fPIC tests/late.c -o "$work/late.so" -ldl; then
     PRELOAD=$work/late.so play late "$disc" 0 <<< "60 quit"; [ -s "$work/late/late" ] && ok || bad "nothing was late"
 else bad "tests/late.c doesn't compile"; fi
+# SPU programs, made up here: compiled once, then kept (x86_64). What is damaged is compiled again
+kept=$work/kept/data; fresh "$kept"
+DATA=$kept play kept-0 "$disc" 0 <<< "60 quit"
+spu=$(find "$kept/cache/rpcs3/cache/TEST99901" -name "spu-safe-*.dat"); code=${spu%.dat}.code
+if [ "$(uname -m)" != x86_64 ]; then :; elif [ -n "$spu" ]; then
+python3 -I - "$spu" <<'P'
+import struct, sys
+with open(sys.argv[1], "ab") as f:
+    for i in range(1, 21): # i additions and a return, and in every fifth the clock is read
+        words = [0x1c004183] * i + [0x01a00403] * (i % 5 == 0) + [0x35000000]
+        f.write(struct.pack(f">HHI{len(words)}I", 0, len(words), 0x400 * i, *words))
+P
+again() { # NAME HOW-MANY. The 4 with the clock are compiled again if its speed is measured as another
+    DATA=$kept play "$1" "$disc" 0 <<< "60 quit"; DATA=$kept log "$1" "Workers built 20 programs, \($2\) of them already compiled"
+    grep -qE "isn't kept|Compilation failed|Analyser failed" "$kept/log.txt" && bad "$1: a program wasn't compiled or kept" || ok
+}
+again kept-1 0; cp "$code" "$work/kept/whole"; again kept-2 '20\|16'
+truncate -s -100 "$code"; again kept-3 '19\|16\|15'
+printf '\377\377\377\377' | dd of="$code" bs=1 seek=120 conv=notrunc status=none; again kept-4 '19\|16\|15'; again kept-5 '20\|16'
+{ head -c 32 "$work/kept/whole"; head -c 50000 /dev/urandom; } > "$code"; again kept-6 0
+head -c 50000 /dev/urandom > "$code"; again kept-7 0; again kept-8 '20\|16'
+rm "$code"; mkdir "$code"; again kept-9 0
+else bad "no file for SPU programs"; fi
 # the same data folder twice
 fresh "$work/twice"
 DATA=$work/twice play twice-1 "$disc" 0 <<< "600 quit" & sleep 5

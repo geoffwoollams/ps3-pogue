@@ -25,7 +25,8 @@ set_source_files_properties(${here}/names.c PROPERTIES COMPILE_DEFINITIONS "NAME
     OBJECT_DEPENDS ${here}/player_names.txt)
 target_link_libraries(ps3-pogue PRIVATE rpcs3_emu pogue-overlay-sdl3
     3rdparty::zlib 3rdparty::libcurl 3rdparty::yaml-cpp 3rdparty::fusion X11::X11 rt ${CMAKE_DL_LIBS})
-target_link_options(ps3-pogue PRIVATE -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,--as-needed)
+# (spu_code.cpp needs the number of the build)
+target_link_options(ps3-pogue PRIVATE -Wl,--build-id=sha1 -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,--as-needed)
 
 # RPCS3's own texts, which are in a file for Qt
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

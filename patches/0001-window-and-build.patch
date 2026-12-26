@@ -257,6 +257,59 @@ index d679c60..466140c 100644
  	template <typename T>
  	struct container_stream final : file_base
  	{
+diff --git a/Utilities/JIT.h b/Utilities/JIT.h
+index d641e74..09e9785 100644
+--- a/Utilities/JIT.h
++++ b/Utilities/JIT.h
+@@ -574,6 +574,9 @@ public:
+ 	// Returns false after LLVM fatal recovery. The compiler must be discarded.
+ 	bool try_add(std::unique_ptr<llvm::Module> _module, std::string& error);
+ 
++	// Add module (not cached) and get a copy of its object
++	void add_and_copy(std::unique_ptr<llvm::Module> _module, std::string& object);
++
+ 	// Add object (path to obj file)
+ 	bool add(const std::string& path);
+ 	bool add(std::unique_ptr<llvm::MemoryBuffer> object, const std::string& path);
+diff --git a/Utilities/JITLLVM.cpp b/Utilities/JITLLVM.cpp
+index 790032a..c17547e 100644
+--- a/Utilities/JITLLVM.cpp
++++ b/Utilities/JITLLVM.cpp
+@@ -904,6 +904,34 @@ void jit_compiler::add(std::unique_ptr<llvm::Module> _module)
+ 	}
+ }
+ 
++void jit_compiler::add_and_copy(std::unique_ptr<llvm::Module> _module, std::string& object)
++{
++	struct copier final : llvm::ObjectCache
++	{
++		std::string& out;
++
++		copier(std::string& out)
++			: out(out)
++		{
++		}
++
++		void notifyObjectCompiled(const llvm::Module*, llvm::MemoryBufferRef obj) override
++		{
++			out = obj.getBuffer().str();
++		}
++
++		std::unique_ptr<llvm::MemoryBuffer> getObject(const llvm::Module*) override
++		{
++			return nullptr;
++		}
++	};
++
++	copier cache{object};
++	m_engine->setObjectCache(&cache);
++	add(std::move(_module));
++	m_engine->setObjectCache(nullptr);
++}
++
+ bool jit_compiler::try_add(std::unique_ptr<llvm::Module> _module, std::string& error)
+ {
+ 	const auto ptr = _module.get();
 diff --git a/rpcs3/CMakeLists.txt b/rpcs3/CMakeLists.txt
 index 55ff94e..9cdd7a7 100644
 --- a/rpcs3/CMakeLists.txt
@@ -306,7 +359,7 @@ index 55ff94e..9cdd7a7 100644
  if(BUILD_RPCS3_TESTS)
      find_package(GTest REQUIRED)
 diff --git a/rpcs3/Emu/CMakeLists.txt b/rpcs3/Emu/CMakeLists.txt
-index 88c4d55..0be781c 100644
+index 88c4d55..ce378bd 100644
 --- a/rpcs3/Emu/CMakeLists.txt
 +++ b/rpcs3/Emu/CMakeLists.txt
 @@ -486,8 +486,13 @@ target_sources(rpcs3_emu PRIVATE
@@ -318,7 +371,7 @@ index 88c4d55..0be781c 100644
  )
 +if (PS3_POGUE)
 +	set_source_files_properties(Cell/Modules/cellSysutil.cpp Cell/Modules/cellUserInfo.cpp Cell/Modules/sceNp.cpp RSX/Overlays/overlay_user_list_dialog.cpp
-+		NP/ip_address.cpp NP/np_handler.cpp Cell/PPUModule.cpp Cell/lv2/sys_net/lv2_socket_native.cpp Cell/lv2/sys_net/nt_p2p_port.cpp
++		NP/ip_address.cpp NP/np_handler.cpp Cell/PPUModule.cpp Cell/SPUCommonRecompiler.cpp Cell/SPULLVMRecompiler.cpp Cell/lv2/sys_net/lv2_socket_native.cpp Cell/lv2/sys_net/nt_p2p_port.cpp
 +		PROPERTIES INCLUDE_DIRECTORIES ${PS3_POGUE}/core)
 +endif()
  
@@ -466,6 +519,328 @@ index 1ff5784..bc706b9 100644
  	if (!applied.empty() || ar)
  	{
  		// Compare memory changes in memory after executable code sections end
+diff --git a/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp b/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
+index eddaf0c..5385d06 100644
+--- a/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
++++ b/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
+@@ -28,6 +28,7 @@
+ #include "util/v128.hpp"
+ #include "util/simd.hpp"
+ #include "util/sysinfo.hpp"
++#include "spu_code.h"
+ 
+ const extern spu_decoder<spu_itype> g_spu_itype;
+ const extern spu_decoder<spu_iname> g_spu_iname;
+@@ -836,6 +837,8 @@ void spu_cache::initialize(bool build_existing_cache)
+ {
+ 	jit_write_guard jit_guard;
+ 
++	spu_code::open({});
++
+ 	spu_runtime::g_interpreter = spu_runtime::g_gateway;
+ 
+ 	if (g_cfg.core.spu_decoder == spu_decoder_type::_static || g_cfg.core.spu_decoder == spu_decoder_type::dynamic)
+@@ -874,6 +877,13 @@ void spu_cache::initialize(bool build_existing_cache)
+ 		return;
+ 	}
+ 
++#ifdef ARCH_X64
++	if (g_cfg.core.spu_cache && g_cfg.core.spu_decoder == spu_decoder_type::llvm && !g_cfg.core.spu_debug)
++	{
++		spu_code::open(loc.substr(0, loc.size() - 4) + ".code");
++	}
++#endif
++
+ 	// Read cache
+ 	auto func_list = cache.get();
+ 
+@@ -915,6 +925,7 @@ void spu_cache::initialize(bool build_existing_cache)
+ 	}
+ 
+ 	atomic_t<usz> data_indexer = 0;
++	atomic_t<u32> loaded_total = 0;
+ 
+ 	if (g_cfg.core.spu_decoder == spu_decoder_type::dynamic || g_cfg.core.spu_decoder == spu_decoder_type::llvm)
+ 	{
+@@ -1043,20 +1054,28 @@ void spu_cache::initialize(bool build_existing_cache)
+ 				continue;
+ 			}
+ 
++			// What was kept from an earlier start is ready
++			const bool loaded = !!compiler->load(func);
++			loaded_total += loaded;
++
+ 			// Get data start
+ 			const u32 start = func.lower_bound;
+ 			const u32 size0 = ::size32(func.data);
+ 
+ 			// Initialize LS with function data only
+-			for (u32 i = 0, pos = start; i < size0; i++, pos += 4)
++			for (u32 i = 0, pos = start; !loaded && i < size0; i++, pos += 4)
+ 			{
+ 				ls[pos / 4] = std::bit_cast<be_t<u32>>(func.data[i]);
+ 			}
+ 
+ 			// Call analyser
+-			spu_program func2 = compiler->analyse(ls.data(), func.entry_point);
++			spu_program func2 = loaded ? spu_program{} : compiler->analyse(ls.data(), func.entry_point);
+ 
+-			if (func2 != func)
++			if (loaded)
++			{
++				// Nothing to do
++			}
++			else if (func2 != func)
+ 			{
+ 				spu_log.error("[0x%05x] SPU Analyser failed, %u vs %u", func2.entry_point, func2.data.size(), size0);
+ 
+@@ -1076,7 +1095,10 @@ void spu_cache::initialize(bool build_existing_cache)
+ 			}
+ 
+ 			// Clear fake LS
+-			std::memset(ls.data() + start / 4, 0, 4 * (size0 - 1));
++			if (!loaded)
++			{
++				std::memset(ls.data() + start / 4, 0, 4 * (size0 - 1));
++			}
+ 
+ 			result++;
+ 
+@@ -1295,7 +1317,7 @@ void spu_cache::initialize(bool build_existing_cache)
+ 		built_total += workers[i];
+ 	}
+ 
+-	spu_log.notice("SPU Runtime: Workers built %u programs.", built_total);
++	spu_log.notice("SPU Runtime: Workers built %u programs, %u of them already compiled.", built_total, +loaded_total);
+ 
+ 	if (Emu.IsStopped())
+ 	{
+diff --git a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
+index 178d2a9..def3d45 100644
+--- a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
++++ b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
+@@ -20,6 +20,7 @@
+ #include "util/v128.hpp"
+ #include "util/simd.hpp"
+ #include "util/sysinfo.hpp"
++#include "spu_code.h"
+ 
+ const extern spu_decoder<spu_itype> g_spu_itype;
+ const extern spu_decoder<spu_iname> g_spu_iname;
+@@ -40,6 +41,7 @@ const extern spu_decoder<spu_iflag> g_spu_iflag;
+ #endif
+ #include <llvm/ADT/PostOrderIterator.h>
+ #include <llvm/Analysis/PostDominators.h>
++#include <llvm/Object/ObjectFile.h>
+ #include <llvm/IR/InlineAsm.h>
+ #include <llvm/IR/Verifier.h>
+ #include <llvm/TargetParser/Host.h>
+@@ -113,6 +115,9 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+ 	// Patchpoint unique id
+ 	u32 m_pp_id = 0;
+ 
++	// The clock's frequency is part of the code
++	bool m_has_clock = false;
++
+ 	// Next opcode
+ 	u32 m_next_op = 0;
+ 
+@@ -1675,6 +1680,109 @@ public:
+ 		m_spu_frsqest_fraction_lut = new llvm::GlobalVariable(*m_module, llvm::ArrayType::get(GetType<u32>(), 64), true, llvm::GlobalValue::PrivateLinkage, llvm::ConstantDataArray::get(m_context, spu_frsqest_fraction_lut));
+ 	}
+ 
++	llvm::Value* load_timebase_offs()
++	{
++		m_has_clock = true;
++		m_engine->updateGlobalMapping("spu_timebase_offs", reinterpret_cast<u64>(&g_timebase_offs));
++		return m_ir->CreateLoad(get_type<u64>(), m_module->getOrInsertGlobal("spu_timebase_offs", get_type<u64>()));
++	}
++
++	// Keep the machine code for the next start, with what it needs from outside
++	void keep(const spu_program& func, std::string& object)
++	{
++		spu_code::compiled out;
++		out.function = m_hash;
++		out.has_clock = m_has_clock;
++
++		auto file = llvm::object::ObjectFile::createObjectFile(llvm::MemoryBufferRef(object, m_hash));
++
++		if (!file)
++		{
++			llvm::consumeError(file.takeError());
++			return;
++		}
++
++		for (const auto& symbol : (*file)->symbols())
++		{
++			auto flags = symbol.getFlags();
++			auto name = symbol.getName();
++
++			if (!flags || !name)
++			{
++				llvm::consumeError(flags.takeError());
++				llvm::consumeError(name.takeError());
++				return;
++			}
++
++			if (!(*flags & llvm::object::SymbolRef::SF_Undefined) || name->empty())
++			{
++				continue;
++			}
++
++			// Anything else is found by the linker itself
++			if (const u64 address = m_engine->getAddressToGlobalIfAvailable(*name))
++			{
++				out.symbols.push_back({name->str(), name->starts_with(m_hash + "-pp-") ? 0 : address});
++			}
++		}
++
++		out.object = std::move(object);
++		spu_code::add(func, out);
++	}
++
++	spu_function_t load_kept(spu_item* add_loc, const spu_code::compiled& kept)
++	{
++		m_engine->clearAllGlobalMappings();
++
++		for (const auto& [name, address] : kept.symbols)
++		{
++			m_engine->updateGlobalMapping(name, address ? address : reinterpret_cast<u64>(m_spurt->make_branch_patchpoint()));
++		}
++
++		if (!m_jit.add(llvm::MemoryBuffer::getMemBufferCopy(kept.object, kept.function), kept.function))
++		{
++			return nullptr;
++		}
++
++		m_jit.fin();
++
++		const spu_function_t fn = reinterpret_cast<spu_function_t>(m_jit.get(kept.function));
++
++		if (!fn)
++		{
++			return nullptr;
++		}
++
++		add_loc->compiled = fn;
++
++		if (!m_spurt->rebuild_ubertrampoline(add_loc->data.data[0]))
++		{
++			return nullptr;
++		}
++
++		add_loc->compiled.notify_all();
++		return fn;
++	}
++
++	virtual spu_function_t load(const spu_program& func) override
++	{
++		spu_code::compiled kept;
++
++		if (!spu_code::find(func, kept))
++		{
++			return nullptr;
++		}
++
++		const auto add_loc = m_spurt->add_empty(spu_program(func));
++
++		if (!add_loc || add_loc->data.entry_point != func.entry_point)
++		{
++			return nullptr;
++		}
++
++		return load_kept(add_loc, kept);
++	}
++
+ 	virtual spu_function_t compile(spu_program&& _func) override
+ 	{
+ 		if (_func.data.empty() && m_interp_magn)
+@@ -1755,6 +1863,20 @@ public:
+ 		const u32 end = start + m_size;
+ 
+ 		m_pp_id = 0;
++		m_has_clock = false;
++
++		if (spu_code::compiled kept; spu_code::is_current() && spu_code::find(func, kept))
++		{
++			if (const auto fn = load_kept(add_loc, kept))
++			{
++				if (add_to_file)
++				{
++					g_fxo->get<spu_cache>().add(func);
++				}
++
++				return fn;
++			}
++		}
+ 
+ 		std::string function_log;
+ 
+@@ -4226,6 +4348,9 @@ public:
+ 		} _jit_guard;
+ #endif
+ 
++		// Its machine code, if that can be kept
++		std::string object;
++
+ 		{
+ #ifdef ARCH_ARM64
+ 			const bool recoverable = !!g_spu_llvm_compile_context;
+@@ -4277,13 +4402,18 @@ public:
+ 			}
+ 			else
+ 			{
+-				m_jit.add(std::move(_module));
++				m_jit.add_and_copy(std::move(_module), object);
+ 			}
+ 
+ 			m_jit.fin();
+ #endif
+ 		}
+ 
++		if (!object.empty())
++		{
++			keep(func, object);
++		}
++
+ 		// Register function pointer
+ 		const spu_function_t fn = reinterpret_cast<spu_function_t>(m_jit.get_engine().getPointerToFunction(main_func));
+ 
+@@ -5026,7 +5156,7 @@ public:
+ #if defined(ARCH_X64) || defined(ARCH_ARM64)
+ 			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
+ 			{
+-				const auto timebase_offs = m_ir->CreateLoad(get_type<u64>(), m_ir->CreateIntToPtr(m_ir->getInt64(reinterpret_cast<u64>(&g_timebase_offs)), get_type<u64*>()));
++				const auto timebase_offs = load_timebase_offs();
+ 				const auto timestamp = m_ir->CreateLoad(get_type<u64>(), spu_ptr(&spu_thread::ch_dec_start_timestamp));
+ 				const auto dec_value = m_ir->CreateLoad(get_type<u32>(), spu_ptr(&spu_thread::ch_dec_value));
+ 				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
+@@ -5880,7 +6010,7 @@ public:
+ #if defined(ARCH_X64) || defined(ARCH_ARM64)
+ 			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
+ 			{
+-				const auto timebase_offs = m_ir->CreateLoad(get_type<u64>(), m_ir->CreateIntToPtr(m_ir->getInt64(reinterpret_cast<u64>(&g_timebase_offs)), get_type<u64*>()));
++				const auto timebase_offs = load_timebase_offs();
+ 				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
+ 				const auto tscx = m_ir->CreateMul(m_ir->CreateUDiv(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000));
+ 				const auto tscm = m_ir->CreateUDiv(m_ir->CreateMul(m_ir->CreateURem(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000)), m_ir->getInt64(utils::get_tsc_freq()));
+diff --git a/rpcs3/Emu/Cell/SPURecompiler.h b/rpcs3/Emu/Cell/SPURecompiler.h
+index cc03c8e..df4ccc3 100644
+--- a/rpcs3/Emu/Cell/SPURecompiler.h
++++ b/rpcs3/Emu/Cell/SPURecompiler.h
+@@ -869,6 +869,12 @@ public:
+ 	// Compile function
+ 	virtual spu_function_t compile(spu_program&&) = 0;
+ 
++	// Get the function from the machine code that was kept, if there is any (needs no analysis)
++	virtual spu_function_t load(const spu_program&)
++	{
++		return nullptr;
++	}
++
+ 	// Default dispatch function fallback (second arg is unused)
+ 	static void dispatch(spu_thread&, void*, u8* rip);
+ 
 diff --git a/rpcs3/Emu/Cell/lv2/sys_net/lv2_socket_native.cpp b/rpcs3/Emu/Cell/lv2/sys_net/lv2_socket_native.cpp
 index 1f0217e..95896ae 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_net/lv2_socket_native.cpp
