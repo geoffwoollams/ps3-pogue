@@ -29,7 +29,7 @@ inside() { # IMAGE COMMANDS
         -e HOME=/tmp -e CARGO_HOME=/src/build/cargo -e CARGO_NET_OFFLINE=true -e RUSTFLAGS=--remap-path-prefix=/src=ps3-pogue \
         -e C_INCLUDE_PATH=/src/build/rpcs3/3rdparty/zlib/zlib "$1" bash -euo pipefail -c "$2" # (libpng looks up its version of zlib without being told where)
 }
-map="-ffile-prefix-map=/src/build/rpcs3=rpcs3 -ffile-prefix-map=/src=ps3-pogue"
+map="-ffunction-sections -fdata-sections -ffile-prefix-map=/src/build/rpcs3=rpcs3 -ffile-prefix-map=/src=ps3-pogue" # (so that the linker can leave out what nothing uses)
 bin=/usr/bin
 for arch; do
     if [ "$arch" = x86_64 ]; then
