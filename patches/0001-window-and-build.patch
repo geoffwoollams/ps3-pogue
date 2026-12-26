@@ -1630,6 +1630,23 @@ index 4a31d0e..305d310 100644
  	{
  		// Clear the window background to opaque black
  		gl_state.clear_color(0, 0, 0, 255);
+diff --git a/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp b/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp
+index 7cb1137..1203503 100644
+--- a/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp
++++ b/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp
+@@ -102,6 +102,12 @@ namespace rsx
+ 
+ 				RSX(ctx)->renderer()->on_semaphore_acquire_wait();
+ 
++				if (const u64 waited = get_system_time() - start; waited >= 2000)
++				{
++					// This takes long: leave the processor to others in between, never for more than a small part of the wait
++					thread_ctrl::wait_for(std::min<u64>(waited / 64, 50), false);
++				}
++
+ 				// Wait until the value changes or until 100us pass.
+ 				utils::spin_on_cacheline_once(atomic_sema, sema, 100);
+ 			}
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp b/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp
 index 7eac3f0..8ef5478 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp
