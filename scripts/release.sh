@@ -1,12 +1,14 @@
 #!/bin/bash
 # Build what a ps3-pogue release publishes into dist/<tag>/, and write downloads_ps3.txt for it.
-# usage: scripts/release.sh <tag>    on a clean checkout, tagged <tag>
+# usage: scripts/release.sh [--no-arm64] <tag>    on a clean checkout, tagged <tag>
 # Then publish dist/<tag>/* as the GitHub release <tag> and commit downloads_ps3.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+arm64=1; [ "${1:-}" != --no-arm64 ] || { arm64=; shift; }
+arches="x86_64${arm64:+ aarch64}"
 tag=$1 out=dist/$1
 [ "$(git describe --tags --always --dirty)" = "$tag" ] || { echo "not a clean checkout of $tag" >&2; exit 1; }
-scripts/build.sh x86_64 aarch64
+scripts/build.sh $arches
 scripts/ffmpeg-source.sh
 scripts/libraries-source.sh
 work=$(mktemp -d)
@@ -25,13 +27,13 @@ one() { # ARCHITECTURE FOLDER BUILD
     pack "$out/ps3-pogue-$1.tar.xz" -C "$work/$1" .
 }
 one x86_64 dist/ps3-pogue build/cmake
-one aarch64 dist/ps3-pogue-aarch64 build/cmake-aarch64
+[ -z "$arm64" ] || one aarch64 dist/ps3-pogue-aarch64 build/cmake-aarch64
 line() { echo "$1 $tag $(sha256sum "$out/$2" | cut -d' ' -f1) 0 https://github.com/geoffwoollams/ps3-pogue/releases/download/$tag/$2"; }
 {
     sed -n '1,/^# ---- entries/p' downloads_ps3.txt
     echo
     line runtime ps3-pogue-x86_64.tar.xz
-    line runtime/arm64 ps3-pogue-aarch64.tar.xz
+    [ -z "$arm64" ] || line runtime/arm64 ps3-pogue-aarch64.tar.xz
     grep '^firmware ' downloads_ps3.txt
 } > "$work/list"
 cp "$work/list" downloads_ps3.txt
