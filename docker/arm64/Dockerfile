@@ -21,6 +21,8 @@ COPY toolchain.cmake /opt/arm64/toolchain.cmake
 RUN set -e; mkdir /tmp/d; cd /tmp/d \
  && curl -fsSL --retry 5 -o sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz \
  && sha256sum -c /tmp/sums && tar xf sdl.tar.gz \
+ && u=SDL3-3.4.14/src/core/linux/SDL_udev.c && [ "$(grep -A1 'Do an initial scan' $u | grep -c 'SDL_UDEV_Scan();')" = 1 ] \
+ && sed -i -e '/^ *SDL_UDEV_Scan();$/d' -e 's|// Do an initial scan of existing devices|// ps3-pogue: no look at all devices here. Nobody listens yet, and those who need one ask for it once they do|' $u \
  && cmake -G Ninja -S SDL3-3.4.14 -B b -DCMAKE_TOOLCHAIN_FILE=/opt/arm64/toolchain.cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/arm64/usr \
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_CAMERA=OFF -DSDL_GPU=OFF -DSDL_RENDER=OFF > log 2>&1 \
  && nice ninja -j6 -C b install >> log 2>&1 || { tail -40 log; exit 1; } \
