@@ -132,7 +132,7 @@ namespace
 		std::replace(wanted.begin(), wanted.end(), '_', '-');
 		if (wanted == "nb" || wanted.starts_with("nb-") || wanted.starts_with("nn"))
 			wanted = "no";
-		if (wanted == "zh-HK")
+		if (wanted == "zh-HK" || wanted == "zh-MO" || wanted.starts_with("zh-Hant"))
 			wanted = "zh-TW";
 		if (wanted.starts_with("en-") && wanted != "en-US")
 			wanted = "en-GB";

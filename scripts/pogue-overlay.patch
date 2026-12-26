@@ -98,6 +98,17 @@ index d98af28..d440f14 100644
  
  use std::borrow::Cow;
  use std::collections::{BTreeSet, VecDeque};
+diff --git a/i18n/ar.po b/i18n/ar.po
+index ba7d5d5..1861921 100644
+--- a/i18n/ar.po
++++ b/i18n/ar.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Arabic.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: ar\n"
 diff --git a/i18n/de.po b/i18n/de.po
 index 9343377..c6bdd3f 100644
 --- a/i18n/de.po
@@ -142,6 +153,28 @@ index cd8e3e7..c59c4b4 100644
  msgid ""
  msgstr ""
  "Language: fr\n"
+diff --git a/i18n/hi.po b/i18n/hi.po
+index c335dbd..7e67a23 100644
+--- a/i18n/hi.po
++++ b/i18n/hi.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Hindi.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: hi\n"
+diff --git a/i18n/id.po b/i18n/id.po
+index 873fc3c..c59c167 100644
+--- a/i18n/id.po
++++ b/i18n/id.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Indonesian.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: id\n"
 diff --git a/i18n/it.po b/i18n/it.po
 index 7f4f9f3..37d64b4 100644
 --- a/i18n/it.po
@@ -219,6 +252,17 @@ index 23ff8c9..f307bc8 100644
  msgid ""
  msgstr ""
  "Language: ru\n"
+diff --git a/i18n/th.po b/i18n/th.po
+index 535317e..4f0df64 100644
+--- a/i18n/th.po
++++ b/i18n/th.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Thai.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: th\n"
 diff --git a/i18n/tr.po b/i18n/tr.po
 index cc79291..8ca7fc9 100644
 --- a/i18n/tr.po
@@ -241,6 +285,17 @@ index df3bc72..979d237 100644
  msgid ""
  msgstr ""
  "Language: uk\n"
+diff --git a/i18n/vi.po b/i18n/vi.po
+index 4258810..82d4a41 100644
+--- a/i18n/vi.po
++++ b/i18n/vi.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Vietnamese.
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: vi\n"
 diff --git a/i18n/zh-CN.po b/i18n/zh-CN.po
 index 70601b4..4cd169a 100644
 --- a/i18n/zh-CN.po
@@ -252,6 +307,17 @@ index 70601b4..4cd169a 100644
  msgid ""
  msgstr ""
  "Language: zh-CN\n"
+diff --git a/i18n/zh-TW.po b/i18n/zh-TW.po
+index 85c1531..50afaed 100644
+--- a/i18n/zh-TW.po
++++ b/i18n/zh-TW.po
+@@ -1,5 +1,5 @@
+ # pogue-overlay: the in-game menu in Chinese (Traditional, Taiwan).
+-# Licence: LGPL-3.0-or-later.
++# Licence: GPL-2.0-only.
+ msgid ""
+ msgstr ""
+ "Language: zh-TW\n"
 diff --git a/include/pogue_overlay.h b/include/pogue_overlay.h
 index 04aa089..6415ccc 100644
 --- a/include/pogue_overlay.h
