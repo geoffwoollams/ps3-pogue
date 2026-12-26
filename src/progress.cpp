@@ -79,8 +79,8 @@ namespace
 			const f64 next = from + (to - from) * std::min((done - std::min(done, done_before)) / left, 1.);
 			if (next < shown)
 				part(to, done);
-			else
-				shown = next;
+			else // More is often found right after the last of what was known: the rest of the way isn't gone at once
+				shown += std::min(next - shown, (to - shown) / 32);
 			return static_cast<u64>(shown);
 		}
 	};
@@ -88,9 +88,15 @@ namespace
 	// The console's own programs are translated first, and until then the game's aren't counted
 	bool game_has_started()
 	{
-		for (auto&& entry : fs::dir(rpcs3::utils::get_cache_dir() + Emu.GetTitleID()))
+		if (Emu.GetTitleID().empty())
+			return false; // not known yet
+		// Its folder is made early, but the first of it is only there once its turn has come
+		const std::string folder = rpcs3::utils::get_cache_dir() + Emu.GetTitleID() + "/";
+		for (auto&& entry : fs::dir(folder))
 			if (entry.is_directory && entry.name.starts_with("ppu-"))
-				return true;
+				for (auto&& file : fs::dir(folder + entry.name))
+					if (file.name.find(".obj") != umax)
+						return true;
 		return false;
 	}
 
@@ -122,7 +128,7 @@ void progress_dialog_server::operator()()
 		const bool in_game = g_fxo->get<progress_dialog_workaround>().show_overlay_message_only;
 		const u64 start = get_system_time();
 		Bar bar;
-		bool own = in_game || Emu.GetTitleID().empty() || game_has_started();
+		bool own = in_game || game_has_started();
 		if (!own)
 			bar.to = 300;
 
