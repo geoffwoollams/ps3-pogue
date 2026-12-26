@@ -14,7 +14,9 @@
 #include <atomic>
 #include <charconv>
 #include <csignal>
+#include <map>
 #include <mutex>
+#include <span>
 
 LOG_CHANNEL(pogue_log, "POGUE");
 
@@ -39,6 +41,8 @@ namespace
 	atomic_t<f64> s_rate{60.};
 	atomic_t<u64> s_pictures{0};
 
+	std::mutex s_events_mutex; // held while the window's events are dealt with
+	std::atomic<u64> s_turned = 0;
 	std::mutex s_picture_mutex;
 	std::function<void(std::vector<u8>&&, u32, u32)> s_picture_done;
 
@@ -368,11 +372,58 @@ namespace window
 		pogue_overlay_set_title(s_overlay, title.c_str());
 	}
 
+	u64 since_turn()
+	{
+		return SDL_GetTicks() - s_turned;
+	}
+
+	bool closed_while_stuck(bool menu)
+	{
+		constexpr u64 closing = 1000, opening = 10'000, for_menu = 2'500; // the last from when it was pressed: it may still open
+		if (!s_turned || since_turn() < closing)
+			return false;
+		std::unique_lock events(s_events_mutex, std::try_to_lock);
+		if (!events)
+			return false;
+		SDL_PumpEvents();
+		if (SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED))
+			return true;
+		// The last of the title bar's buttons, 46 of 32 wide
+		static std::array<SDL_Event, 256> found;
+		const auto look = [](u32 first, u32 last)
+		{
+			return std::span(found.data(), std::max(SDL_PeepEvents(found.data(), static_cast<int>(found.size()), SDL_PEEKEVENT, first, last), 0));
+		};
+		const f32 density = SDL_GetWindowPixelDensity(s_window), bar = static_cast<f32>(pogue_overlay_bar_height(s_overlay));
+		for (const SDL_Event& event : look(SDL_EVENT_MOUSE_BUTTON_UP, SDL_EVENT_MOUSE_BUTTON_UP))
+			if (event.button.button == SDL_BUTTON_LEFT && event.button.x * density >= static_cast<f32>(s_width) - bar * 46 / 32 && event.button.y * density < bar)
+				return true;
+		if (!menu || since_turn() < opening)
+			return false;
+		const auto waited = [now = SDL_GetTicksNS()](const SDL_Event& event) { return now >= event.common.timestamp + for_menu * 1'000'000; };
+		for (const SDL_Event& event : look(SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_DOWN))
+			if (event.key.scancode == SDL_SCANCODE_ESCAPE && (event.key.mod & SDL_KMOD_SHIFT) && waited(event) && s_handler->takes(event))
+				return true;
+		std::map<SDL_JoystickID, u32> held;
+		for (const SDL_Event& event : look(SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_BUTTON_UP))
+		{
+			constexpr u32 both = 1 << SDL_GAMEPAD_BUTTON_BACK | 1 << SDL_GAMEPAD_BUTTON_EAST;
+			u32& buttons = held[event.gbutton.which];
+			const u32 button = 1u << event.gbutton.button;
+			buttons = event.gbutton.down ? buttons | button : buttons & ~button;
+			if ((buttons & both) == both && waited(event) && s_handler->takes(event))
+				return true;
+		}
+		return false;
+	}
+
 	void turn(int wait)
 	{
 		if (!s_window || s_in_turn)
 			return;
 		s_in_turn = true;
+		s_turned = SDL_GetTicks();
+		std::unique_lock events(s_events_mutex);
 		SDL_Event event;
 		if (wait > 0 ? SDL_WaitEventTimeout(&event, wait) : SDL_PollEvent(&event))
 		{
@@ -381,6 +432,7 @@ namespace window
 			while (SDL_PollEvent(&event));
 		}
 		pogue_overlay_sdl3_update(s_helper);
+		events.unlock();
 		PogueOverlayAction action;
 		while (pogue_overlay_sdl3_next_action(s_helper, &action))
 		{

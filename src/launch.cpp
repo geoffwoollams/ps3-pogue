@@ -6,6 +6,7 @@
 #include "script.h"
 #include "settings.h"
 #include "views.h"
+#include "watch.h"
 #include "window.h"
 
 #include "Emu/RSX/GSFrameBase.h"
@@ -32,8 +33,9 @@ namespace
 	void on_end_signal(int)
 	{
 		s_asked_to_end = 1;
+		watch::end();
 		// Whatever hangs, it doesn't outlive this
-		::alarm(9);
+		::alarm(25);
 	}
 
 	[[noreturn]] void on_alarm(int)
@@ -87,6 +89,7 @@ namespace
 			open_data();
 			for (const std::string& line : patches)
 				pogue_log.notice("%s", line);
+			watch::start();
 			std::signal(SIGABRT, on_abort);
 			std::signal(SIGALRM, on_alarm);
 			std::signal(SIGTERM, on_end_signal);
@@ -134,7 +137,12 @@ namespace
 				Emu.SetDefaultGraphicsAdapter(cards[0].name);
 			start_core();
 			window::turn(0);
-			g_while_waiting = [] { window::turn(0); };
+			g_while_waiting = [this]
+			{
+				if (std::exchange(s_asked_to_end, 0))
+					quit();
+				window::turn(0);
+			};
 
 			Emu.SetForceBoot(true);
 			if (const game_boot_result result = Emu.BootGame(m_game.boot, "", false, cfg_mode::config_override, config_file); result != game_boot_result::no_errors)
@@ -152,7 +160,7 @@ namespace
 			m_quitting = SDL_GetTicks();
 			pogue_log.notice("Ending the game");
 			pogue_overlay_close(window::overlay());
-			watch_end();
+			watch::end();
 			if (Emu.IsStopped())
 				leave(0);
 			if (Emu.IsPaused())
@@ -285,19 +293,6 @@ namespace
 				if (Emu.IsPaused())
 					Emu.Resume();
 			}
-		}
-
-		// Pogue kills what hasn't ended after 8 seconds, so we are done before that
-		static void watch_end()
-		{
-			std::thread([]
-			{
-				std::this_thread::sleep_for(std::chrono::milliseconds(6500));
-				pogue_log.error("The game doesn't end by itself");
-				on_main([] { Emu.Kill(true); });
-				std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-				::_exit(0);
-			}).detach();
 		}
 
 		void save_picture(const std::string& path, int width, bool tell)

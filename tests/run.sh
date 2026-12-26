@@ -111,6 +111,13 @@ fresh() { # FOLDER: a data folder with the firmware in it, which nothing changes
     mkdir -p "$1/rpcs3"; [ ! -d "$work/ready" ] || cp -al "$work/ready/rpcs3/dev_flash" "$1/rpcs3/"
     [ ! -d "$work/ready/cache" ] || cp -a "$work/ready/cache" "$1/"
 }
+# runs a command, and writes when the program was over (left: it has ended itself, after which only the system closes what it had
+# open, and the graphics driver does that for all programs in turn) and when nothing of it was left (ended)
+# shellcheck disable=SC2016
+timed='now() { echo "${EPOCHREALTIME/[!0-9]/}"; }
+"$@" & until p=$(pgrep -P $!) || ! kill -0 $! 2> /dev/null; do sleep 0.05; done
+while read -r x < "/proc/$p/stat" && x=(${x##*) }) && [ $((x[6] & 4)) = 0 ]; do sleep 0.05; done 2> /dev/null; now > "$0/left" # (PF_EXITING)
+wait $!; s=$?; now > "$0/ended"; exit $s'
 # play NAME PATH EXPECTED-STATUS [OPTION...] < SCRIPT, whose @ is the test's own folder
 play() {
     local name=$1 path=$2 status=$3; shift 3
@@ -119,7 +126,7 @@ play() {
     # so that a slow computer has every picture whole
     [ "$status" != 0 ] || set -- --set shaders=wait "$@"
     quiet env HOME="$dir" XDG_CONFIG_HOME="$dir/config" XDG_CACHE_HOME="$dir/cache" SDL_AUDIO_DRIVER=dummy PS3_POGUE_DATA="${DATA:-$dir/data}" PS3_POGUE_SCRIPT="$dir/script" \
-        LATE_FILE="$dir/late" timeout -k 5 280 env ${PRELOAD:+LD_PRELOAD="$PRELOAD"} "$program" launch "$path" --windowed --progress --set core.Audio/Renderer=Null "$@" > "$dir/out" 2> "$dir/err"
+        LATE_FILE="$dir/late" ${TIMED:+bash -c "$timed" "$dir"} timeout -k 5 280 env ${PRELOAD:+LD_PRELOAD="$PRELOAD"} "$program" launch "$path" --windowed --progress --set core.Audio/Renderer=Null "$@" > "$dir/out" 2> "$dir/err"
     same $? "$status" "$name's exit status"
 }
 code() { same "$(json "$work/$1/out" 'd["error"]["code"]')" "$2" "$1's code"; }
@@ -249,9 +256,51 @@ install escape 'd["error"]["code"]' install-failed
 DATA=$work/packages/data play installed "$files/packages/game.pkg" 0 <<< "60 shot @1.png
 240 quit"; drawn "$work/installed/1.png" "an installed game's picture"
 part three; } > "$work/three.log" 2>&1 &
+over() { # NAME FROM LEAST MOST: how long the program went on, in milliseconds. The system then has 25 seconds: a driver closes one program at a time, and here there are many
+    local left ended; left=$((($(cat "$work/$1/left") - $2) / 1000)) ended=$((($(cat "$work/$1/ended") - $2) / 1000))
+    echo "$1: over after $left ms, gone after $ended ms" >> "$work/times"
+    [ $left -ge "$3" ] && [ $left -lt "$4" ] && ok || bad "$1: over after $left ms"
+    [ $((ended - left)) -lt 25000 ] && ok || bad "$1: gone only $((ended - left)) ms after it was over"
+}
+# a part of the program is stuck, and the player ends the game all the same: 3 seconds, and more when the driver, which its drawing thread waits for, is busy with others
+{ passed=0 failed=0
+stuck() { # PART WAY
+    local name=stuck-$1-$2 log=$work/stuck-$1-$2/data/log.txt from
+    { passed=0 failed=0; TIMED=1 play "$name" "$disc" 0 <<< "60 later 1500 $2
+60 hang $1"; part "$name"; } &
+    for ((i = 0; i < 6000; i++)); do grep -qs "Now: $2" "$log" && break; sleep 0.02; done; from=${EPOCHREALTIME/./}
+    wait $!; over $name "$from" 0 8000
+    read -r p f < "$work/$name.count"; passed=$((passed + p)) failed=$((failed + f))
+}
+for each in ppu rsx main; do for way in term close; do stuck $each $way; done; done
+for way in button menu; do SCREEN_KIND=x11 stuck ppu $way; done
+grep -L "Stuck:" "$work"/stuck-*/data/log.txt | grep -q . && bad "nothing was stuck" || ok
+grep -l "to get stuck" "$work"/stuck-*/data/log.txt | grep -q . && bad "something wasn't there to get stuck" || ok
+part stuck; } > "$work/stuck.log" 2>&1 &
+# what opens the menu ends the game once it can't open any more, 10 seconds after the main thread got stuck, and not before
+{ passed=0 failed=0
+frozen() { # DISPLAY WAY
+    local name=frozen-$1-$2 log=$work/frozen-$1-$2/data/log.txt from
+    { passed=0 failed=0; SCREEN_KIND=$1 TIMED=1 play "$name" "$disc" 0 <<< "0 pads 1
+60 later 1500 $2
+60 hang main"; part "$name"; } &
+    for ((i = 0; i < 6000; i++)); do grep -qs "Stuck: main" "$log" && break; sleep 0.02; done; from=${EPOCHREALTIME/./}
+    wait $!; over $name "$from" 10000 14000
+    read -r p f < "$work/$name.count"; passed=$((passed + p)) failed=$((failed + f))
+}
+for kind in x11 wayland; do for way in open pad; do frozen $kind $way; done; done
+# busy for a while only: the menu opens after it, and the game goes on
+for way in open pad; do
+    play busy-$way "$disc" 0 <<< "0 pads 1
+60 later 1000 $way
+60 hang main 8000
+700 shot @1.png
++30 quit"; log busy-$way "The menu is open"; drawn "$work/busy-$way/1.png" "the picture after a busy while"
+done
+part frozen; } > "$work/frozen.log" 2>&1 &
 { tests/network.sh "$work"; } > "$work/network.log" 2>&1 &
 { tests/links.sh "$work"; } > "$work/links.log" 2>&1 &
-finish info broken one two three network links
+finish info broken one two three stuck frozen network links
 # by itself, as what it presses has to arrive in time
 tests/players.sh "$work" > "$work/players.log" 2>&1
 finish players

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.h"
+#include "watch.h"
 
 #include <cstdio>
 #include <fcntl.h>
@@ -178,6 +179,7 @@ namespace
 
 	bool own(const std::string& path, fs::change what)
 	{
+		watch::changes(path);
 		using enum fs::change;
 		const std::string& given = data_folder();
 		static const std::string ours = real(given);

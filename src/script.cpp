@@ -7,8 +7,11 @@
 #include "Utilities/StrUtil.h"
 
 #include <array>
+#include <atomic>
 #include <csignal>
 #include <map>
+#include <thread>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 LOG_CHANNEL(pogue_log, "POGUE");
@@ -185,6 +188,117 @@ namespace
 		pogue_log.notice("File: %s %s %s: %s", what, path.substr(data_folder().size() + 1), more, done ? "done" : fmt::format("%s", fs::g_tls_error));
 	}
 
+	std::atomic<u64> s_stuck_for = 0; // in milliseconds; 0: for good
+
+	// A part of the program gets stuck: a thread whose name begins with this, or the main one
+	void hang(const std::string& what, int milliseconds)
+	{
+		s_stuck_for = milliseconds;
+		struct sigaction stuck{};
+		stuck.sa_handler = [](int)
+		{
+			const u64 start = SDL_GetTicks();
+			while (!s_stuck_for || SDL_GetTicks() - start < s_stuck_for) {}
+		};
+		::sigaction(SIGUSR2, &stuck, nullptr);
+		pogue_log.notice("Stuck: %s", what);
+		if (what == "main")
+			::raise(SIGUSR2);
+		const std::string name = what == "rsx" ? "rsx::thread" : fmt::to_upper(what) + "[";
+		for (auto&& entry : fs::dir("/proc/self/task"))
+			if (const fs::file file("/proc/self/task/" + entry.name + "/comm"); file)
+			{
+				char comm[32]{};
+				file.read(comm, sizeof(comm) - 1);
+				if (std::string_view(comm).starts_with(name))
+				{
+					::syscall(SYS_tgkill, ::getpid(), std::atoi(entry.name.c_str()), SIGUSR2);
+					return;
+				}
+			}
+		pogue_log.error("There is no %s to get stuck", what);
+	}
+
+	// What a player does to end the game, also while the main thread is stuck: term, close, button (the title bar's) or menu.
+	// open: only opens the menu, with the keyboard; pad: with the first controller
+	void later(const std::string& what, int milliseconds)
+	{
+		std::thread([what, milliseconds, window = window::sdl()]
+		{
+			const auto wait = [](int time) { std::this_thread::sleep_for(std::chrono::milliseconds(time)); };
+			const auto tap = [&](SDL_Scancode code, SDL_Keymod mod = SDL_KMOD_NONE)
+			{
+				for (const bool down : {true, false})
+				{
+					SDL_Event event{};
+					event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+					event.key.windowID = SDL_GetWindowID(window);
+					event.key.scancode = code;
+					event.key.key = SDL_GetKeyFromScancode(code, mod, false);
+					event.key.mod = mod;
+					event.key.down = down;
+					SDL_PushEvent(&event);
+				}
+				wait(200);
+			};
+			wait(milliseconds);
+			if (what == "pad")
+			{
+				pogue_log.notice("Now: pad");
+				for (const bool down : {true, false})
+				{
+					hold("select", down, 1);
+					hold("circle", down, 1);
+					wait(200);
+				}
+				return;
+			}
+			if (what == "menu" || what == "open")
+			{
+				if (what == "open")
+					pogue_log.notice("Now: open");
+				key("Left_Shift", true);
+				tap(SDL_SCANCODE_ESCAPE, SDL_KMOD_LSHIFT);
+				key("Left_Shift", false);
+				if (what == "open")
+					return;
+				wait(500);
+				for (int i = 0; i < 4; i++)
+					tap(SDL_SCANCODE_DOWN);
+				tap(SDL_SCANCODE_RETURN);
+				wait(300);
+				tap(SDL_SCANCODE_DOWN);
+			}
+			pogue_log.notice("Now: %s", what);
+			SDL_Event event{};
+			if (what == "term")
+				::kill(::getpid(), SIGTERM);
+			else if (what == "menu")
+				tap(SDL_SCANCODE_RETURN);
+			else if (what == "close")
+			{
+				event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+				event.window.windowID = SDL_GetWindowID(window);
+				SDL_PushEvent(&event);
+			}
+			else if (what == "button")
+			{
+				int width = 0, height = 0;
+				SDL_GetWindowSize(window, &width, &height);
+				for (const bool down : {true, false})
+				{
+					event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+					event.button.windowID = SDL_GetWindowID(window);
+					event.button.button = SDL_BUTTON_LEFT;
+					event.button.down = down;
+					event.button.x = static_cast<f32>(width - 10);
+					event.button.y = 10;
+					SDL_PushEvent(&event);
+				}
+			}
+		}).detach();
+	}
+
 	bool known_button(const std::string& name)
 	{
 		const std::string plain = name.size() > 2 && name[1] == ':' && name[0] >= '1' && name[0] <= '7' ? name.substr(2) : name;
@@ -263,6 +377,10 @@ namespace
 			s_host.report();
 		else if (what == "term")
 			::kill(::getpid(), SIGTERM);
+		else if (what == "hang")
+			hang(w[1], number(w, 2, 0));
+		else if (what == "later")
+			later(w[2], std::atoi(w[1].c_str()));
 		else if (what == "xerror")
 			window::x_error();
 		else if (what == "crash")
@@ -275,7 +393,7 @@ namespace
 	u64 understand(const std::string& line, u64 last)
 	{
 		static const std::map<std::string, usz> commands = {{"press", 2}, {"hold", 2}, {"release", 2}, {"repeat", 4}, {"key", 2}, {"keydown", 2}, {"keyup", 2}, {"pads", 2}, {"unplug", 1}, {"plug", 2}, {"input", 1}, {"shake", 1}, {"file", 3},
-			{"shot", 2}, {"run", 2}, {"follow", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"xerror", 1}, {"crash", 1}, {"quit", 1}};
+			{"shot", 2}, {"run", 2}, {"follow", 2}, {"menu", 1}, {"report", 1}, {"term", 1}, {"hang", 2}, {"later", 3}, {"xerror", 1}, {"crash", 1}, {"quit", 1}};
 		std::vector<std::string> words = fmt::split(line.substr(0, line.find('#')), {" ", "\t", "\r"});
 		if (words.empty())
 			return last;
@@ -293,6 +411,8 @@ namespace
 			plug(std::atoi(words[1].c_str()));
 		else if (last == 0 && words[0] == "plug")
 			plug(words);
+		else if (last == 0 && words[0] == "later")
+			later(words[2], std::atoi(words[1].c_str())); // from now, before the game runs
 		else
 			s_steps.push_back({last, std::move(words)});
 		return last;

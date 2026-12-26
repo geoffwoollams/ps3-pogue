@@ -36,6 +36,12 @@ namespace window
 	void set_title(const std::string& title);
 	// Handles what happened, at most `wait` ms after now, and updates what is drawn over the game
 	void turn(int wait);
+	// From another thread: whether the last turn() is over a second ago and the player has asked to close the window since. With
+	// `menu`, also whether it is over ten and they have pressed what opens the menu, which can't open: quitting is in there.
+	// What happened is still there for the next turn
+	bool closed_while_stuck(bool menu);
+	// From any thread: how long ago the last turn() was, in milliseconds
+	u64 since_turn();
 	// From any thread: turn() returns at once
 	void wake();
 	bool menu_open();
