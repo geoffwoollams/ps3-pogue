@@ -118,7 +118,7 @@ void progress_dialog_server::operator()()
 		{
 			if ((now.ftotal || now.ptotal) && now.complete())
 				take_away(now);
-			thread_ctrl::wait_for(5000);
+			thread_ctrl::wait_for(20'000);
 			continue;
 		}
 
