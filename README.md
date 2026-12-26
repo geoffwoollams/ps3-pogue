@@ -8,7 +8,7 @@ Runs PlayStation 3 games for [Pogue](https://github.com/geoffwoollams/pogue). It
 interface: no list of games, dialogs or settings window. The game opens in a window of its own, with its own name, and the program
 ends when the game does.
 
-It is for 64-bit Linux on x86-64 and ARM64 (glibc 2.35 or later; ARM64 is experimental, and needs an ARMv8.1 processor, so not a Raspberry Pi 4) and needs Vulkan 1.2 or OpenGL 4.3, a fast processor with at least six cores, and
+It is for 64-bit Linux on x86-64 (glibc 2.35 or later) and needs Vulkan 1.2 or OpenGL 4.3, a fast processor with at least six cores, and
 the console's own software, which Sony gives out (below).
 
 ## Using it
@@ -25,7 +25,7 @@ A game is a disc's folder (with `PS3_GAME` in it), an `.iso`, an installed game'
 [its support pages](https://www.playstation.com/en-us/support/hardware/ps3/system-software/). Pogue downloads it from there by itself.
 
 **The first start of a game takes minutes**, because the game is translated for this computer. A bar shows how far that is.
-What was translated is kept (on ARM64 a part isn't), so later starts take seconds. That takes from tens to some hundred MB a game, in the
+What was translated is kept, so later starts take seconds. That takes from tens to some hundred MB a game, in the
 folder `~/.local/share/pogue/runnerdata/ps3-pogue/cache`, which can be deleted: the next start is then a long one again. After an update of ps3-pogue a
 part is translated anew.
 
@@ -42,6 +42,24 @@ Alt+Enter goes in and out of full screen.
 Games with a LAN or System Link mode can be played with others, in a local network, over a VPN such as Tailscale, or with several copies on one
 computer: choose that mode in the game, and it finds the others by itself. This uses the UDP ports 47630 to 47637, and some games also open TCP
 ports, which they choose themselves. [Playing together](https://github.com/geoffwoollams/ps3-pogue/wiki/Playing-together) has the rest: firewalls, names, and computers that aren't found.
+
+## Compared to RPCS3
+
+- A game starts from Pogue or with one command, without a list of games, dialogs or a settings window, and a bar shows how far the first
+  start is.
+- LAN and System Link games find each other on a local network or a VPN with nothing to set up, also between several copies on one computer,
+  and each player has a name of their own.
+- There is no online service and no account: network play is between your own computers.
+- SPU programs are compiled once and kept, so later starts are quicker: in one game about 4,800 of them are ready in 0.02 seconds instead
+  of 3.
+- Repaired: Call of Duty 4 no longer hangs or crashes on a busy computer.
+- Your games' details are read in a separate, limited process, so a damaged file doesn't take the program down with it.
+- It keeps its own data folder and never touches an RPCS3 of your own.
+
+## Thanks
+
+To the developers of [RPCS3](https://github.com/RPCS3/rpcs3), who made these games playable on a computer, and to the people in its community
+who make the game patches. To the authors of LLVM, FFmpeg, SDL and the other libraries it is built with.
 
 ## Licences
 
