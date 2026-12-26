@@ -75,6 +75,16 @@ met host-a join-b
 run second host-b host & a=$!; run "" join-a join & wait $a $!
 met host-b join-a
 grep -h "Console PSID" "$work"/{host-a,join-b,host-b,join-a}/data/settings.yml | sort | uniq -d | grep -q . && bad "two consoles have the same id" || ok
+# a stream that was refused leaves nothing busy, however long its socket is kept: the time used by each thread without a name, but the main one
+run "" host-r lone-host & a=$!; run second refused refused & b=$!
+while kill -0 $b 2> /dev/null; do
+    for pid in $(pgrep -f "^$program launch $work/programs/refused.elf"); do
+        for task in /proc/"$pid"/task/*; do [ "${task##*/}" = "$pid" ] || cat "$task/stat"; done 2> /dev/null > "$work/refused/now"
+        [ -s "$work/refused/now" ] && mv "$work/refused/now" "$work/refused/threads"
+    done; sleep 0.3
+done; wait $a $b
+answer refused refused 'd["heard"], d["connect"]' "(4, -61)"
+same "$(grep "(${program##*/}" "$work/refused/threads" | sed 's/.*) //' | awk '$12 + $13 > 200' | wc -l)" 0 "threads kept busy by a refused stream"
  ;;
 
 # two on one computer, whichever is first

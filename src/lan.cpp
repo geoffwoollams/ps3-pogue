@@ -562,7 +562,8 @@ namespace
 				{
 					if (socket.direct >= 0)
 						all.push_back({socket.direct, POLLIN, 0});
-					if (!socket.opening.empty())
+					// One that failed or was shut down is ready each time it is asked about, for as long as the game keeps it
+					if (const int is = socket.opening.empty() ? TCP_CLOSE : state(fd); is == TCP_SYN_SENT || is == TCP_ESTABLISHED || is == TCP_CLOSE_WAIT)
 						all.push_back({fd, POLLOUT, 0});
 				}
 			}
