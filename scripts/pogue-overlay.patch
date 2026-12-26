@@ -66,7 +66,7 @@ index 31a91ae..e65228c 100644
  use crate::draw::{Canvas, Picture, Rect};
  use crate::text::{Align, Fonts, Style};
 diff --git a/core/src/draw.rs b/core/src/draw.rs
-index be28fe4..6871f73 100644
+index 80522ec..1cab7f6 100644
 --- a/core/src/draw.rs
 +++ b/core/src/draw.rs
 @@ -1,5 +1,5 @@
@@ -77,7 +77,7 @@ index be28fe4..6871f73 100644
  use std::sync::atomic::{AtomicU32, Ordering};
  
 diff --git a/core/src/menu.rs b/core/src/menu.rs
-index 252635c..9e8c917 100644
+index 206a8af..12203ec 100644
 --- a/core/src/menu.rs
 +++ b/core/src/menu.rs
 @@ -1,5 +1,5 @@
@@ -85,10 +85,10 @@ index 252635c..9e8c917 100644
 -//! wine-pogue's (programs/pogueoverlay/main.c, LGPL-3.0-or-later), which the look, wording and timings are from.
 +//! wine-pogue's (programs/pogueoverlay/main.c, by the same author), which the look, wording and timings are from.
  
- use crate::clock::Clock;
+ use crate::clock::{Clock, Left};
  use crate::draw::{over, premultiply, Canvas, Picture, Point, Rect};
 diff --git a/core/src/overlay.rs b/core/src/overlay.rs
-index e9e4390..58edd72 100644
+index d98af28..d440f14 100644
 --- a/core/src/overlay.rs
 +++ b/core/src/overlay.rs
 @@ -1,5 +1,5 @@
@@ -96,10 +96,10 @@ index e9e4390..58edd72 100644
 -//! do. The rules for controllers and for Steam's keys are wine-pogue's (programs/pogueoverlay/main.c, LGPL-3.0-or-later).
 +//! do. The rules for controllers and for Steam's keys are wine-pogue's (programs/pogueoverlay/main.c, by the same author).
  
+ use std::borrow::Cow;
  use std::collections::{BTreeSet, VecDeque};
- use std::path::PathBuf;
 diff --git a/i18n/de.po b/i18n/de.po
-index 03a668a..0c15952 100644
+index 9343377..c6bdd3f 100644
 --- a/i18n/de.po
 +++ b/i18n/de.po
 @@ -1,5 +1,5 @@
@@ -110,7 +110,7 @@ index 03a668a..0c15952 100644
  msgstr ""
  "Language: de\n"
 diff --git a/i18n/en-x-pirate.po b/i18n/en-x-pirate.po
-index a980a57..e4c1f54 100644
+index 8ddf829..586b3f9 100644
 --- a/i18n/en-x-pirate.po
 +++ b/i18n/en-x-pirate.po
 @@ -1,5 +1,5 @@
@@ -121,7 +121,7 @@ index a980a57..e4c1f54 100644
  msgstr ""
  "Language: en-x-pirate\n"
 diff --git a/i18n/es.po b/i18n/es.po
-index 01f17c2..90bbe7d 100644
+index d9beda1..bbb00d0 100644
 --- a/i18n/es.po
 +++ b/i18n/es.po
 @@ -1,5 +1,5 @@
@@ -132,7 +132,7 @@ index 01f17c2..90bbe7d 100644
  msgstr ""
  "Language: es\n"
 diff --git a/i18n/fr.po b/i18n/fr.po
-index 1f0dc0d..64d6f7e 100644
+index cd8e3e7..c59c4b4 100644
 --- a/i18n/fr.po
 +++ b/i18n/fr.po
 @@ -1,5 +1,5 @@
@@ -143,7 +143,7 @@ index 1f0dc0d..64d6f7e 100644
  msgstr ""
  "Language: fr\n"
 diff --git a/i18n/it.po b/i18n/it.po
-index 9d718dc..0743d65 100644
+index 7f4f9f3..37d64b4 100644
 --- a/i18n/it.po
 +++ b/i18n/it.po
 @@ -1,5 +1,5 @@
@@ -154,7 +154,7 @@ index 9d718dc..0743d65 100644
  msgstr ""
  "Language: it\n"
 diff --git a/i18n/ja.po b/i18n/ja.po
-index df8a3ba..4bb4375 100644
+index 7dbcb46..f25bd7d 100644
 --- a/i18n/ja.po
 +++ b/i18n/ja.po
 @@ -1,5 +1,5 @@
@@ -165,7 +165,7 @@ index df8a3ba..4bb4375 100644
  msgstr ""
  "Language: ja\n"
 diff --git a/i18n/ko.po b/i18n/ko.po
-index 8b1aae9..44e25d0 100644
+index 150c672..8e05873 100644
 --- a/i18n/ko.po
 +++ b/i18n/ko.po
 @@ -1,5 +1,5 @@
@@ -176,7 +176,7 @@ index 8b1aae9..44e25d0 100644
  msgstr ""
  "Language: ko\n"
 diff --git a/i18n/mi.po b/i18n/mi.po
-index 8bd1781..46f25d9 100644
+index 80347da..5c263d7 100644
 --- a/i18n/mi.po
 +++ b/i18n/mi.po
 @@ -1,5 +1,5 @@
@@ -187,7 +187,7 @@ index 8bd1781..46f25d9 100644
  msgstr ""
  "Language: mi\n"
 diff --git a/i18n/pl.po b/i18n/pl.po
-index 7aab42a..c75fef2 100644
+index e902191..5dd5cba 100644
 --- a/i18n/pl.po
 +++ b/i18n/pl.po
 @@ -1,5 +1,5 @@
@@ -198,7 +198,7 @@ index 7aab42a..c75fef2 100644
  msgstr ""
  "Language: pl\n"
 diff --git a/i18n/pt-BR.po b/i18n/pt-BR.po
-index b5e1826..09d3c3c 100644
+index debf98c..056a492 100644
 --- a/i18n/pt-BR.po
 +++ b/i18n/pt-BR.po
 @@ -1,5 +1,5 @@
@@ -209,7 +209,7 @@ index b5e1826..09d3c3c 100644
  msgstr ""
  "Language: pt-BR\n"
 diff --git a/i18n/ru.po b/i18n/ru.po
-index c9a4bbe..649edab 100644
+index 23ff8c9..f307bc8 100644
 --- a/i18n/ru.po
 +++ b/i18n/ru.po
 @@ -1,5 +1,5 @@
@@ -220,7 +220,7 @@ index c9a4bbe..649edab 100644
  msgstr ""
  "Language: ru\n"
 diff --git a/i18n/tr.po b/i18n/tr.po
-index 60cc641..4163a50 100644
+index cc79291..8ca7fc9 100644
 --- a/i18n/tr.po
 +++ b/i18n/tr.po
 @@ -1,5 +1,5 @@
@@ -231,7 +231,7 @@ index 60cc641..4163a50 100644
  msgstr ""
  "Language: tr\n"
 diff --git a/i18n/uk.po b/i18n/uk.po
-index 7fab9e0..8e0ec40 100644
+index df3bc72..979d237 100644
 --- a/i18n/uk.po
 +++ b/i18n/uk.po
 @@ -1,5 +1,5 @@
@@ -242,7 +242,7 @@ index 7fab9e0..8e0ec40 100644
  msgstr ""
  "Language: uk\n"
 diff --git a/i18n/zh-CN.po b/i18n/zh-CN.po
-index 2a421f9..23f96ad 100644
+index 70601b4..4cd169a 100644
 --- a/i18n/zh-CN.po
 +++ b/i18n/zh-CN.po
 @@ -1,5 +1,5 @@
