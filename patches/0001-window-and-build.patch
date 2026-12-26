@@ -616,7 +616,7 @@ index eddaf0c..5385d06 100644
  	if (Emu.IsStopped())
  	{
 diff --git a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
-index 178d2a9..def3d45 100644
+index 178d2a9..201283c 100644
 --- a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 +++ b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 @@ -20,6 +20,7 @@
@@ -645,7 +645,17 @@ index 178d2a9..def3d45 100644
  	// Next opcode
  	u32 m_next_op = 0;
  
-@@ -1675,6 +1680,109 @@ public:
+@@ -228,6 +233,9 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+ 	// Reduced Loop Pattern information (if available)
+ 	std::shared_ptr<reduced_loop_t> m_reduced_loop_info;
+ 
++	// The program that is being translated
++	const spu_program* m_program = nullptr;
++
+ 	// All blocks in the current function chunk
+ 	std::unordered_map<u32, block_info, value_hash<u32, 2>> m_blocks;
+ 
+@@ -1675,6 +1683,109 @@ public:
  		m_spu_frsqest_fraction_lut = new llvm::GlobalVariable(*m_module, llvm::ArrayType::get(GetType<u32>(), 64), true, llvm::GlobalValue::PrivateLinkage, llvm::ConstantDataArray::get(m_context, spu_frsqest_fraction_lut));
  	}
  
@@ -755,7 +765,14 @@ index 178d2a9..def3d45 100644
  	virtual spu_function_t compile(spu_program&& _func) override
  	{
  		if (_func.data.empty() && m_interp_magn)
-@@ -1755,6 +1863,20 @@ public:
+@@ -1749,12 +1860,27 @@ public:
+ 		spu_log.notice("Building function 0x%x... (size %u, %s)", func.entry_point, func.data.size(), m_hash);
+ 
+ 		m_pos = func.lower_bound;
++		m_program = &func;
+ 		m_base = func.entry_point;
+ 		m_size = ::size32(func.data) * 4;
+ 		const u32 start = m_pos;
  		const u32 end = start + m_size;
  
  		m_pp_id = 0;
@@ -776,7 +793,7 @@ index 178d2a9..def3d45 100644
  
  		std::string function_log;
  
-@@ -4226,6 +4348,9 @@ public:
+@@ -4226,6 +4352,9 @@ public:
  		} _jit_guard;
  #endif
  
@@ -786,7 +803,7 @@ index 178d2a9..def3d45 100644
  		{
  #ifdef ARCH_ARM64
  			const bool recoverable = !!g_spu_llvm_compile_context;
-@@ -4277,13 +4402,18 @@ public:
+@@ -4277,13 +4406,18 @@ public:
  			}
  			else
  			{
@@ -806,7 +823,105 @@ index 178d2a9..def3d45 100644
  		// Register function pointer
  		const spu_function_t fn = reinterpret_cast<spu_function_t>(m_jit.get_engine().getPointerToFunction(main_func));
  
-@@ -5026,7 +5156,7 @@ public:
+@@ -4887,6 +5021,89 @@ public:
+ 		return res;
+ 	}
+ 
++#if defined(ARCH_X64) && !defined(_MSC_VER)
++	__attribute__((target("waitpkg")))
++#endif
++	static void pause_until(u64 tsc)
++	{
++#ifdef ARCH_X64
++		if (utils::has_waitpkg())
++		{
++			_tpause(0, tsc);
++			return;
++		}
++#endif
++		while (utils::get_tsc() < tsc)
++			utils::pause();
++	}
++
++	// For a loop that waits for the decrementer. How long it still waits isn't known: the part of the time since its
++	// first look that may be slept through at once is what it can be late by
++	static u32 exec_wait_dec(spu_thread* _spu)
++	{
++		static const u64 us = utils::get_tsc_freq() / 1'000'000;
++		thread_local u64 first = 0, last = 0;
++
++		if (const u64 now = utils::get_tsc(); now - last > 5 * us)
++		{
++			first = now;
++		}
++		else if (const u64 time = std::min((now - first) / 8, 50 * us); time >= 4 * us)
++		{
++			_spu->state += cpu_flag::wait;
++			thread_ctrl::wait_for(time / us, false);
++			static_cast<void>(_spu->test_stopped());
++		}
++		else
++		{
++			pause_until(now + std::max(time, us / 4));
++		}
++
++		last = utils::get_tsc();
++		return _spu->read_dec().first;
++	}
++
++	// Whether the instruction is in a loop that does nothing but look at the decrementer until some time has passed
++	bool is_wait_for_dec() const
++	{
++		auto found = m_bbs.upper_bound(m_pos);
++		if (found == m_bbs.begin())
++			return false;
++
++		const auto& [start, bb] = *--found;
++		if (bb.size > 16 || std::find(bb.targets.begin(), bb.targets.end(), start) == bb.targets.end())
++			return false;
++
++		for (u32 i = 0; i < bb.size; i++)
++		{
++			const spu_opcode_t op{std::bit_cast<be_t<u32>>(m_program->data[(start - m_program->lower_bound) / 4 + i])};
++
++			switch (const auto type = g_spu_itype.decode(op.opcode))
++			{
++			case spu_itype::RDCH:
++			{
++				if (op.ra != SPU_RdDec)
++					return false;
++				break;
++			}
++			case spu_itype::UNK:
++			case spu_itype::STOP:
++			case spu_itype::STOPD:
++			case spu_itype::WRCH:
++			case spu_itype::RCHCNT:
++				return false;
++			default:
++			{
++				if (type & spu_itype::memory || (type & spu_itype::branch && i + 1 != bb.size))
++					return false;
++				break;
++			}
++			}
++		}
++
++		return true;
++	}
++
+ 	static u32 exec_read_events(spu_thread* _spu)
+ 	{
+ 		// TODO
+@@ -5023,10 +5240,15 @@ public:
+ 		}
+ 		case SPU_RdDec:
+ 		{
++			if (utils::get_tsc_freq() && is_wait_for_dec())
++			{
++				res.value = call("spu_wait_decrementer", &exec_wait_dec, m_thread);
++				break;
++			}
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
@@ -815,7 +930,7 @@ index 178d2a9..def3d45 100644
  				const auto timestamp = m_ir->CreateLoad(get_type<u64>(), spu_ptr(&spu_thread::ch_dec_start_timestamp));
  				const auto dec_value = m_ir->CreateLoad(get_type<u32>(), spu_ptr(&spu_thread::ch_dec_value));
  				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
-@@ -5880,7 +6010,7 @@ public:
+@@ -5880,7 +6102,7 @@ public:
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
