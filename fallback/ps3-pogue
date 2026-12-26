@@ -6,7 +6,7 @@ PS3_POGUE_RPCS3 names the AppImage, or the AppRun of one that was unpacked."""
 import fcntl, json, os, re, signal, struct, subprocess, sys
 from pathlib import Path
 
-DATA = Path(os.environ.get("PS3_POGUE_DATA") or Path.home() / ".local/share/ps3-pogue").absolute()
+DATA = Path(os.environ.get("PS3_POGUE_DATA") or Path.home() / ".local/share/pogue/runnerdata/ps3-pogue").absolute()
 USAGE = "usage: ps3-pogue info PATH | firmware [PATH] | launch PATH [--windowed] [--set core.SECTION/NAME=VALUE]... | version"
 
 

@@ -39,7 +39,7 @@ struct Options
 void say(std::string_view text);
 std::string in_quotes(std::string_view text); // for JSON; bytes that aren't UTF-8 become U+FFFD
 
-// ~/.local/share/ps3-pogue, or PS3_POGUE_DATA, without a slash at the end
+// ~/.local/share/pogue/runnerdata/ps3-pogue, or PS3_POGUE_DATA, without a slash at the end
 const std::string& data_folder();
 // Where say() writes. RPCS3 prints things of its own, and those go nowhere (early.cpp)
 int out_file();

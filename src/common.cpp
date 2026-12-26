@@ -177,7 +177,7 @@ const std::string& data_folder()
 		const char* own = std::getenv("PS3_POGUE_DATA");
 		const char* shared = std::getenv("XDG_DATA_HOME");
 		const char* home = std::getenv("HOME");
-		std::string path = own && *own ? own : shared && *shared == '/' ? shared + "/ps3-pogue"s : (home ? home : "") + "/.local/share/ps3-pogue"s;
+		std::string path = own && *own ? own : shared && *shared == '/' ? shared + "/pogue/runnerdata/ps3-pogue"s : (home ? home : "") + "/.local/share/pogue/runnerdata/ps3-pogue"s;
 		if (path[0] != '/')
 		{
 			char* here = ::getcwd(nullptr, 0);
