@@ -275,6 +275,11 @@ first, last = min(licence, boot), max(licence + 2, boot + len(signed(program)) /
 data[:24] = struct.pack(">IIIIII", 2, 0, 0, first - 1, last, sectors - 1)
 write("images/Test Game.iso", data)
 write("images/cut.iso", data[:first * 2048 + 1024])
+# a folder that is its own subfolder
+loop = bytearray(data)
+outer, inner = (loop.index(bytes([len(name)]) + name) - 32 for name in (b"PS3_GAME", b"USRDIR"))
+loop[inner + 2:inner + 18] = loop[outer + 2:outer + 18]
+write("images/loop.iso", loop)
 key = os.urandom(16)
 for sector in range(first, last):  # the console's own way: each sector by itself
     at = sector * 2048

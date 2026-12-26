@@ -1937,3 +1937,38 @@ index 570b9db..23829d7 100644
  			cpu_thread::cleanup();
  
  			lv2_obj::cleanup();
+diff --git a/rpcs3/Loader/ISO.cpp b/rpcs3/Loader/ISO.cpp
+index b3323d4..ee0ded8 100644
+--- a/rpcs3/Loader/ISO.cpp
++++ b/rpcs3/Loader/ISO.cpp
+@@ -1153,13 +1153,20 @@ static std::optional<iso_fs_metadata> iso_read_directory_entry(fs::file& entry,
+ 	};
+ }
+ 
+-static bool iso_form_hierarchy(fs::file& file, iso_fs_node& node, bool use_ucs2_decoding = false, const std::string& parent_path = "")
++static bool iso_form_hierarchy(fs::file& file, iso_fs_node& node, bool use_ucs2_decoding = false, const std::string& parent_path = "", u32 depth = 0)
+ {
+ 	if (!node.metadata.is_directory)
+ 	{
+ 		return !parent_path.empty();
+ 	}
+ 
++	// A directory can name itself, or one it is in, as its own subdirectory
++	if (depth > 64)
++	{
++		iso_log.error("iso_archive::iso_form_hierarchy: too many directories inside each other");
++		return false;
++	}
++
+ 	const std::string node_path = parent_path + "/" + node.metadata.name;
+ 
+ 	if (!parent_path.empty() && !Emu.IsPathInsideDir(node_path, parent_path, false))
+@@ -1239,7 +1246,7 @@ static bool iso_form_hierarchy(fs::file& file, iso_fs_node& node, bool use_ucs2_
+ 	{
+ 		if (child_node->metadata.name != "." && child_node->metadata.name != "..")
+ 		{
+-			if (!iso_form_hierarchy(file, *child_node, use_ucs2_decoding, node_path))
++			if (!iso_form_hierarchy(file, *child_node, use_ucs2_decoding, node_path, depth + 1))
+ 			{
+ 				return false;
+ 			}

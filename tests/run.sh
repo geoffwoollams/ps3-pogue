@@ -58,6 +58,10 @@ for each in noise.iso:not-playstation noise.pkg:damaged noise.elf:not-playstatio
 done
 info nothing 'd["error"]["code"]' not-playstation
 [ -d "$files/images" ] && info images/cut.iso 'd["error"]["code"] if "error" in d else d[0]["playable"]' False
+if [ -d "$files/images" ]; then
+    from=$EPOCHSECONDS; info images/loop.iso 'd["error"]["code"]' not-playstation
+    [ $((EPOCHSECONDS - from)) -lt 5 ] && ok || bad "a folder inside itself takes $((EPOCHSECONDS - from)) s"
+fi
 "$program" settings > "$work/settings.json"; same "$(json "$work/settings.json" 'all("default" in x for x in d) and len(d) > 8')" True settings
 same "$(json "$work/settings.json" '[x for x in d if x["name"] == "player_name"][0]["default"] == ""')" True "player_name in the settings"
 mkdir "$work/names"
