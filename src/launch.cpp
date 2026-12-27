@@ -8,6 +8,7 @@
 #include "views.h"
 #include "watch.h"
 #include "window.h"
+#include "words.h"
 
 #include "Emu/RSX/GSFrameBase.h"
 #include "Emu/RSX/RSXThread.h"
@@ -121,7 +122,7 @@ namespace
 				window::hide();
 				leave(0);
 			};
-			set_loading_text({m_options.title, m_options.wait_text, m_options.progress});
+			set_loading_text({m_options.title, m_options.wait_text.empty() ? wait_text() : m_options.wait_text, m_options.progress});
 			script::open({[this](const std::string& file, int width) { shot(file, width); }, [this] { quit(); }, [this] { report(); }});
 			m_input.start(m_options.players, setting(m_options, "rumble") == "on", setting(m_options, "motion") == "on", only, only || window::in_parent());
 

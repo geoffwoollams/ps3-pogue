@@ -20,7 +20,7 @@ struct Options
 {
 	std::string path;
 	std::string title;
-	std::string wait_text = "Getting the game ready. This takes a few minutes the first time.";
+	std::string wait_text; // empty: ours
 	std::vector<std::pair<std::string, int>> players; // a controller's id, or "keyboard", and its player from 1
 	std::map<std::string, std::string> settings;      // ours, by name
 	std::vector<std::pair<std::string, std::string>> core; // RPCS3's: "Section/Name", value

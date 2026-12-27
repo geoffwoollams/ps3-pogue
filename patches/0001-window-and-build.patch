@@ -1647,6 +1647,32 @@ index 7cb1137..1203503 100644
  				// Wait until the value changes or until 100us pass.
  				utils::spin_on_cacheline_once(atomic_sema, sema, 100);
  			}
+diff --git a/rpcs3/Emu/RSX/Overlays/overlay_fonts.cpp b/rpcs3/Emu/RSX/Overlays/overlay_fonts.cpp
+index 41fecd3..5705ee7 100644
+--- a/rpcs3/Emu/RSX/Overlays/overlay_fonts.cpp
++++ b/rpcs3/Emu/RSX/Overlays/overlay_fonts.cpp
+@@ -17,6 +17,9 @@ namespace rsx
+ {
+ 	namespace overlays
+ 	{
++		// Whether the texts are Chinese
++		extern bool chinese_first();
++
+ 		void codepage::initialize_glyphs(char32_t codepage_id, f32 font_size, const std::vector<u8>& ttf_data)
+ 		{
+ 			glyph_base = (codepage_id * 256);
+@@ -145,8 +148,9 @@ namespace rsx
+ 				result.font_names.clear();
+ 
+ 				// Attempt to load a font from dev_flash before any other source
+-				result.font_names.emplace_back("SCE-PS3-SR-R-JPN.TTF");
+-				result.font_names.emplace_back("SCE-PS3-DH-R-CGB.TTF");
++				// (a page of characters is all from one font, and the Japanese one has only some of the Chinese ones)
++				result.font_names.emplace_back(chinese_first() ? "SCE-PS3-DH-R-CGB.TTF" : "SCE-PS3-SR-R-JPN.TTF");
++				result.font_names.emplace_back(chinese_first() ? "SCE-PS3-SR-R-JPN.TTF" : "SCE-PS3-DH-R-CGB.TTF");
+ 
+ 				// Known system font as last fallback
+ 				result.font_names.emplace_back("Yu Gothic.ttf");
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp b/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp
 index 7eac3f0..8ef5478 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_user_list_dialog.cpp

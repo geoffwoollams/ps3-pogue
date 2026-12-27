@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "host.h"
+#include "words.h"
 
 #include "Emu/Audio/AudioBackend.h"
 #include "Emu/Audio/Cubeb/CubebBackend.h"
@@ -58,7 +59,7 @@ namespace
 	std::mutex s_mutex;
 	std::deque<Work> s_waiting;
 
-	// RPCS3's own texts, such as those of trophies and of a game's list of saves
+	// The texts of the console's windows, and in English RPCS3's others
 	std::string text_of(localized_string_id id, const char* args)
 	{
 		std::string text = [&]() -> std::string
@@ -69,6 +70,12 @@ namespace
 			default: return {};
 			}
 		}();
+		if (std::string shown = window_text(id); !shown.empty())
+		{
+			// RPCS3 logs some as they are shown
+			pogue_log.notice("The console's window says: %s", text);
+			text = std::move(shown);
+		}
 		return fmt::replace_all(text, "%0", args ? args : "");
 	}
 
