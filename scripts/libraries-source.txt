@@ -6,7 +6,7 @@
 # package libglew-dev 2.2.0-4
 # package libstdc++-14-dev 14.3.0-12ubuntu1~22~ppa2
 # package libgcc-14-dev 14.3.0-12ubuntu1~22~ppa2
-30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb SDL3-3.4.14.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz
+60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427 SDL3-3.4.22.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
 a7751ce53a530a9c763c03c0cff4452f7d2d86b9a9ed0cb8f50f3bc84b999f14 llvm/llvm-toolchain-22_22.1.8~++20260613092327+e80beda6e255.orig.tar.xz https://apt.llvm.org/jammy/pool/main/l/llvm-toolchain-22/llvm-toolchain-22_22.1.8~%2B%2B20260613092327%2Be80beda6e255.orig.tar.xz
 dbf0f385674954804c70ed43e141bda1cf4766dd95c122232be8ccb164f38868 llvm/llvm-toolchain-22_22.1.8~++20260613092327+e80beda6e255-1~exp1~20260613092437.81.debian.tar.xz https://apt.llvm.org/jammy/pool/main/l/llvm-toolchain-22/llvm-toolchain-22_22.1.8~%2B%2B20260613092327%2Be80beda6e255-1~exp1~20260613092437.81.debian.tar.xz
 971e9bd3e3561e2c33cd1722129a1a44186790e93f4a79e843a0dc8bd1fb1db1 glew/glew_2.2.0.orig.tar.xz http://archive.ubuntu.com/ubuntu/pool/universe/g/glew/glew_2.2.0.orig.tar.xz

@@ -7,7 +7,7 @@
 # come with the container; and curl, FAudio, discord-rpc, OpenXR, GameMode and 7-Zip aren't used on Linux or aren't needed.
 #
 # rpcs3 is v0.0.44
-rpcs3 https://github.com/RPCS3/rpcs3.git 999876cf23b3d20f0670eaf032a50b447ce6f903
+rpcs3 https://github.com/RPCS3/rpcs3.git 127867be7ace3eb40b2bdc0ac0b2e75bfedce18b
     # git's, other people's servers', editors' and other systems' files
     /.*
     /darwin/
@@ -207,7 +207,7 @@ rpcs3/3rdparty/stblib/stb https://github.com/nothings/stb.git 013ac3beddff3dbffa
     !/README.md
     !/stb_image.h
     !/stb_truetype.h
-rpcs3/3rdparty/fusion/fusion https://github.com/xioTechnologies/Fusion.git 9325424011892abacc0ce42b8bb1a8ae20264b9b
+rpcs3/3rdparty/fusion/fusion https://github.com/xioTechnologies/Fusion.git 1c688c3e924e22b3173c4475b334a9f2cf48f551
     # (its build looks for the folder of the examples)
     /Examples/Python/
     /Python/

@@ -890,24 +890,49 @@ bool patch_engine::read_patch_node(patch_info& info, YAML::Node node, const YAML
 	return is_valid;
 }
 
-void patch_engine::append_global_patches()
+bool patch_engine::load_patches(patch_map& patches)
 {
-	// Regular patch.yml
-	load(m_map, get_patches_path() + "patch.yml");
+	const std::string patches_path = patch_engine::get_patches_path();
 
-	// Imported patch.yml
-	load(m_map, get_imported_patch_path());
-}
+	std::vector<std::string> path_list;
+	path_list.push_back("patch.yml");
+	path_list.push_back("imported_patch.yml");
 
-void patch_engine::append_title_patches(std::string_view title_id)
-{
-	if (title_id.empty())
+	std::vector<std::string> found;
+
+	for (auto&& entry : fs::dir(patches_path))
 	{
-		return;
+		if (entry.is_directory || !entry.name.ends_with("_patch.yml"))
+		{
+			continue;
+		}
+
+		if (!std::ranges::contains(path_list, entry.name))
+		{
+			found.push_back(std::move(entry.name));
+		}
 	}
 
-	// Regular patch.yml
-	load(m_map, fmt::format("%s%s_patch.yml", get_patches_path(), title_id));
+	std::sort(found.begin(), found.end());
+	path_list.insert(path_list.end(), std::make_move_iterator(found.begin()), std::make_move_iterator(found.end()));
+
+	bool success = true;
+
+	for (const std::string& path : path_list)
+	{
+		if (!patch_engine::load(patches, patches_path + path))
+		{
+			patch_log.error("Errors in patch file '%s'", path);
+			success = false;
+		}
+	}
+
+	return success;
+}
+
+void patch_engine::load_patches()
+{
+	load_patches(m_map);
 }
 
 void unmap_vm_area(std::shared_ptr<vm::block_t>& ptr)
@@ -919,7 +944,7 @@ void unmap_vm_area(std::shared_ptr<vm::block_t>& ptr)
 }
 
 // Returns old 'applied' size
-static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_info& patch, std::function<u8*(u32, u32)> mem_translate, u32 filesz, u32 min_addr)
+static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_info& patch, std::function<u8*(u32, u32)> mem_translate, u32 filesz, u32 min_addr, bool log_skipped, u32& skipped)
 {
 	const usz old_applied_size = applied.size();
 
@@ -970,7 +995,7 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 
 			u64 flags = vm::alloc_unwritable;
 
-			switch (p.offset % patch_engine::mem_protection::mask)
+			switch (p.offset & patch_engine::mem_protection::mask)
 			{
 			case patch_engine::mem_protection::wx: flags = vm::alloc_executable; break;
 			case patch_engine::mem_protection::ro: break;
@@ -1121,6 +1146,13 @@ static usz apply_modification(std::vector<u32>& applied, patch_engine::patch_inf
 		if (!ptr && memory_size != 0 && !relocate_instructions_at)
 		{
 			// Memory translation failed
+			if (log_skipped)
+			{
+				patch_log.warning("Skipped patch entry %d (type='%s', address=0x%x): memory translation failed (hash='%s', description='%s')",
+					&p - patch.data_list.data(), p.type, p.offset, patch.hash, patch.description);
+			}
+
+			skipped++;
 			continue;
 		}
 
@@ -1604,6 +1636,8 @@ void patch_engine::apply(std::vector<u32>& applied_total, const std::string& nam
 		{
 			if (!patch->patch_group.empty())
 			{
+				std::lock_guard lock(m_mutex);
+
 				if (!m_applied_groups.insert(patch->patch_group).second)
 				{
 					patch.reset();
@@ -1619,12 +1653,39 @@ void patch_engine::apply(std::vector<u32>& applied_total, const std::string& nam
 		{
 			if (patch)
 			{
-				const usz old_size = apply_modification(applied_total, *patch, mem_translate, filesz, min_addr);
+				// Patches can be applied repeatedly (e.g. SPU images), log the result only the first time
+				auto log_key = std::make_pair(patch->hash, patch->description);
+				bool log_result = false;
 
-				if (applied_total.size() != old_size)
+				if (reader_lock lock(m_mutex); !m_logged_patches.contains(log_key))
+				{
+					log_result = true;
+				}
+
+				u32 skipped = 0;
+				const usz old_size = apply_modification(applied_total, *patch, mem_translate, filesz, min_addr, log_result, skipped);
+				const usz count = applied_total.size() - old_size;
+
+				if (!log_result || (!count && !skipped))
+				{
+					continue;
+				}
+
+				if (std::lock_guard lock(m_mutex); !m_logged_patches.emplace(std::move(log_key)).second)
+				{
+					// Already logged by another thread
+					continue;
+				}
+
+				if (!skipped)
 				{
 					patch_log.success("Applied patch (hash='%s', description='%s', author='%s', patch_version='%s', file_version='%s') (<- %u)",
-						patch->hash, patch->description, patch->author, patch->patch_version, patch->version, applied_total.size() - old_size);
+						patch->hash, patch->description, patch->author, patch->patch_version, patch->version, count);
+				}
+				else
+				{
+					patch_log.warning("%s patch (hash='%s', description='%s', author='%s', patch_version='%s', file_version='%s') (<- %u, skipped %u)",
+						count ? "Applied" : "Failed to apply", patch->hash, patch->description, patch->author, patch->patch_version, patch->version, count, skipped);
 				}
 			}
 		}

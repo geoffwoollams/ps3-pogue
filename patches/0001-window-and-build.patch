@@ -258,10 +258,10 @@ index d679c60..466140c 100644
  	struct container_stream final : file_base
  	{
 diff --git a/Utilities/JIT.h b/Utilities/JIT.h
-index d641e74..09e9785 100644
+index cb80f97..e6f84d2 100644
 --- a/Utilities/JIT.h
 +++ b/Utilities/JIT.h
-@@ -574,6 +574,9 @@ public:
+@@ -576,6 +576,9 @@ public:
  	// Returns false after LLVM fatal recovery. The compiler must be discarded.
  	bool try_add(std::unique_ptr<llvm::Module> _module, std::string& error);
  
@@ -359,10 +359,10 @@ index 55ff94e..9cdd7a7 100644
  if(BUILD_RPCS3_TESTS)
      find_package(GTest REQUIRED)
 diff --git a/rpcs3/Emu/CMakeLists.txt b/rpcs3/Emu/CMakeLists.txt
-index 88c4d55..ce378bd 100644
+index 3e3bec1..51a44e6 100644
 --- a/rpcs3/Emu/CMakeLists.txt
 +++ b/rpcs3/Emu/CMakeLists.txt
-@@ -486,8 +486,13 @@ target_sources(rpcs3_emu PRIVATE
+@@ -504,8 +504,13 @@ target_sources(rpcs3_emu PRIVATE
  	NP/cmrc2_entitlements.cpp
  	NP/cmrc2_products.cpp
  	NP/cmrc2_util.cpp
@@ -378,7 +378,7 @@ index 88c4d55..ce378bd 100644
  # Memory
  target_sources(rpcs3_emu PRIVATE
 diff --git a/rpcs3/Emu/Cell/Modules/cellNetCtl.cpp b/rpcs3/Emu/Cell/Modules/cellNetCtl.cpp
-index f6b2967..e6e8c67 100644
+index 4dd090c..d40c320 100644
 --- a/rpcs3/Emu/Cell/Modules/cellNetCtl.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellNetCtl.cpp
 @@ -301,6 +301,9 @@ struct netstart_hack
@@ -412,7 +412,7 @@ index f6b2967..e6e8c67 100644
  	sysutil_send_system_cmd(CELL_SYSUTIL_NET_CTL_NETSTART_UNLOADED, 0);
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/Modules/cellSysutil.cpp b/rpcs3/Emu/Cell/Modules/cellSysutil.cpp
-index cd7aeb4..b3d4104 100644
+index 05202d7..65933a4 100644
 --- a/rpcs3/Emu/Cell/Modules/cellSysutil.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellSysutil.cpp
 @@ -13,6 +13,7 @@
@@ -473,7 +473,7 @@ index 1f5e9ad..22012cb 100644
  
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/Modules/sceNp.cpp b/rpcs3/Emu/Cell/Modules/sceNp.cpp
-index c60a080..4276a77 100644
+index 1dc9989..4ac5f22 100644
 --- a/rpcs3/Emu/Cell/Modules/sceNp.cpp
 +++ b/rpcs3/Emu/Cell/Modules/sceNp.cpp
 @@ -6,6 +6,7 @@
@@ -494,7 +494,7 @@ index c60a080..4276a77 100644
  
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/PPUModule.cpp b/rpcs3/Emu/Cell/PPUModule.cpp
-index 1ff5784..bc706b9 100644
+index 42b8950..b296815 100644
 --- a/rpcs3/Emu/Cell/PPUModule.cpp
 +++ b/rpcs3/Emu/Cell/PPUModule.cpp
 @@ -1,5 +1,6 @@
@@ -504,7 +504,7 @@ index 1ff5784..bc706b9 100644
  
  #include "Utilities/bin_patch.h"
  #include "Utilities/StrUtil.h"
-@@ -2477,6 +2478,14 @@ bool ppu_load_exec(const ppu_exec_object& elf, bool virtual_load, const std::str
+@@ -2495,6 +2496,14 @@ bool ppu_load_exec(const ppu_exec_object& elf, bool virtual_load, const std::str
  		g_fxo->get<patch_engine>().apply(applied, Emu.GetTitleID() + '-' + hash, [&](u32 addr, u32 size) { return _main.get_ptr<u8>(addr, size); });
  	}
  
@@ -520,7 +520,7 @@ index 1ff5784..bc706b9 100644
  	{
  		// Compare memory changes in memory after executable code sections end
 diff --git a/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp b/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
-index eddaf0c..5385d06 100644
+index 394c3b5..05ea418 100644
 --- a/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
 +++ b/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
 @@ -28,6 +28,7 @@
@@ -531,7 +531,7 @@ index eddaf0c..5385d06 100644
  
  const extern spu_decoder<spu_itype> g_spu_itype;
  const extern spu_decoder<spu_iname> g_spu_iname;
-@@ -836,6 +837,8 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -843,6 +844,8 @@ void spu_cache::initialize(bool build_existing_cache)
  {
  	jit_write_guard jit_guard;
  
@@ -540,7 +540,7 @@ index eddaf0c..5385d06 100644
  	spu_runtime::g_interpreter = spu_runtime::g_gateway;
  
  	if (g_cfg.core.spu_decoder == spu_decoder_type::_static || g_cfg.core.spu_decoder == spu_decoder_type::dynamic)
-@@ -874,6 +877,13 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -881,6 +884,13 @@ void spu_cache::initialize(bool build_existing_cache)
  		return;
  	}
  
@@ -554,7 +554,7 @@ index eddaf0c..5385d06 100644
  	// Read cache
  	auto func_list = cache.get();
  
-@@ -915,6 +925,7 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -922,6 +932,7 @@ void spu_cache::initialize(bool build_existing_cache)
  	}
  
  	atomic_t<usz> data_indexer = 0;
@@ -562,7 +562,7 @@ index eddaf0c..5385d06 100644
  
  	if (g_cfg.core.spu_decoder == spu_decoder_type::dynamic || g_cfg.core.spu_decoder == spu_decoder_type::llvm)
  	{
-@@ -1043,20 +1054,28 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -1050,20 +1061,28 @@ void spu_cache::initialize(bool build_existing_cache)
  				continue;
  			}
  
@@ -594,7 +594,7 @@ index eddaf0c..5385d06 100644
  			{
  				spu_log.error("[0x%05x] SPU Analyser failed, %u vs %u", func2.entry_point, func2.data.size(), size0);
  
-@@ -1076,7 +1095,10 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -1083,7 +1102,10 @@ void spu_cache::initialize(bool build_existing_cache)
  			}
  
  			// Clear fake LS
@@ -606,7 +606,7 @@ index eddaf0c..5385d06 100644
  
  			result++;
  
-@@ -1295,7 +1317,7 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -1302,7 +1324,7 @@ void spu_cache::initialize(bool build_existing_cache)
  		built_total += workers[i];
  	}
  
@@ -616,7 +616,7 @@ index eddaf0c..5385d06 100644
  	if (Emu.IsStopped())
  	{
 diff --git a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
-index 178d2a9..201283c 100644
+index cbf90cc..c079726 100644
 --- a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 +++ b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 @@ -20,6 +20,7 @@
@@ -655,7 +655,7 @@ index 178d2a9..201283c 100644
  	// All blocks in the current function chunk
  	std::unordered_map<u32, block_info, value_hash<u32, 2>> m_blocks;
  
-@@ -1675,6 +1683,109 @@ public:
+@@ -1715,6 +1723,111 @@ public:
  		m_spu_frsqest_fraction_lut = new llvm::GlobalVariable(*m_module, llvm::ArrayType::get(GetType<u32>(), 64), true, llvm::GlobalValue::PrivateLinkage, llvm::ConstantDataArray::get(m_context, spu_frsqest_fraction_lut));
  	}
  
@@ -739,6 +739,8 @@ index 178d2a9..201283c 100644
 +			return nullptr;
 +		}
 +
++		add_loc->llvm_state = spu_item::llvm_build_state::built;
++		add_loc->llvm_state.notify_all();
 +		add_loc->compiled.notify_all();
 +		return fn;
 +	}
@@ -765,7 +767,7 @@ index 178d2a9..201283c 100644
  	virtual spu_function_t compile(spu_program&& _func) override
  	{
  		if (_func.data.empty() && m_interp_magn)
-@@ -1749,12 +1860,27 @@ public:
+@@ -1805,12 +1918,27 @@ public:
  		spu_log.notice("Building function 0x%x... (size %u, %s)", func.entry_point, func.data.size(), m_hash);
  
  		m_pos = func.lower_bound;
@@ -793,7 +795,7 @@ index 178d2a9..201283c 100644
  
  		std::string function_log;
  
-@@ -4226,6 +4352,9 @@ public:
+@@ -4285,6 +4413,9 @@ public:
  		} _jit_guard;
  #endif
  
@@ -803,7 +805,7 @@ index 178d2a9..201283c 100644
  		{
  #ifdef ARCH_ARM64
  			const bool recoverable = !!g_spu_llvm_compile_context;
-@@ -4277,13 +4406,18 @@ public:
+@@ -4336,13 +4467,18 @@ public:
  			}
  			else
  			{
@@ -823,7 +825,7 @@ index 178d2a9..201283c 100644
  		// Register function pointer
  		const spu_function_t fn = reinterpret_cast<spu_function_t>(m_jit.get_engine().getPointerToFunction(main_func));
  
-@@ -4887,6 +5021,89 @@ public:
+@@ -4949,6 +5085,89 @@ public:
  		return res;
  	}
  
@@ -913,7 +915,7 @@ index 178d2a9..201283c 100644
  	static u32 exec_read_events(spu_thread* _spu)
  	{
  		// TODO
-@@ -5023,10 +5240,15 @@ public:
+@@ -5085,10 +5304,15 @@ public:
  		}
  		case SPU_RdDec:
  		{
@@ -930,7 +932,7 @@ index 178d2a9..201283c 100644
  				const auto timestamp = m_ir->CreateLoad(get_type<u64>(), spu_ptr(&spu_thread::ch_dec_start_timestamp));
  				const auto dec_value = m_ir->CreateLoad(get_type<u32>(), spu_ptr(&spu_thread::ch_dec_value));
  				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
-@@ -5880,7 +6102,7 @@ public:
+@@ -5942,7 +6166,7 @@ public:
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
@@ -940,10 +942,10 @@ index 178d2a9..201283c 100644
  				const auto tscx = m_ir->CreateMul(m_ir->CreateUDiv(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000));
  				const auto tscm = m_ir->CreateUDiv(m_ir->CreateMul(m_ir->CreateURem(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000)), m_ir->getInt64(utils::get_tsc_freq()));
 diff --git a/rpcs3/Emu/Cell/SPURecompiler.h b/rpcs3/Emu/Cell/SPURecompiler.h
-index cc03c8e..df4ccc3 100644
+index bb808e4..a6e7e9f 100644
 --- a/rpcs3/Emu/Cell/SPURecompiler.h
 +++ b/rpcs3/Emu/Cell/SPURecompiler.h
-@@ -869,6 +869,12 @@ public:
+@@ -881,6 +881,12 @@ public:
  	// Compile function
  	virtual spu_function_t compile(spu_program&&) = 0;
  
@@ -1355,7 +1357,7 @@ index 1f0217e..95896ae 100644
  	native_socket = {};
  
 diff --git a/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp b/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp
-index 37715cb..532264c 100644
+index ad306cc..9b6334d 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp
 @@ -28,7 +28,7 @@ bool send_packet_from_p2p_port_ipv4(const std::vector<u8>& data, const sockaddr_
@@ -1368,7 +1370,7 @@ index 37715cb..532264c 100644
  				sys_net.error("Failed to send signaling packet on IPv4 socket: %s", get_last_error(false, false));
  				return false;
 diff --git a/rpcs3/Emu/Cell/lv2/sys_net/nt_p2p_port.cpp b/rpcs3/Emu/Cell/lv2/sys_net/nt_p2p_port.cpp
-index 59f38b3..efedbe5 100644
+index 95e599d..6b4a5d8 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_net/nt_p2p_port.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_net/nt_p2p_port.cpp
 @@ -1,6 +1,7 @@
@@ -1542,7 +1544,7 @@ index e3ec9d2..6cb426c 100644
  
  	sockaddr_in6 sockaddr_to_sockaddr6(const sockaddr_in& addr)
 diff --git a/rpcs3/Emu/NP/np_handler.cpp b/rpcs3/Emu/NP/np_handler.cpp
-index 0a09b5e..f0a65da 100644
+index 33744a1..1f4bb3a 100644
 --- a/rpcs3/Emu/NP/np_handler.cpp
 +++ b/rpcs3/Emu/NP/np_handler.cpp
 @@ -1,6 +1,7 @@
@@ -1938,7 +1940,7 @@ index aaf8426..b4f2109 100644
  		using WSI_swapchain_base::init;
  		bool init() override;
 diff --git a/rpcs3/Emu/System.cpp b/rpcs3/Emu/System.cpp
-index 570b9db..23829d7 100644
+index 4deb093..401555e 100644
 --- a/rpcs3/Emu/System.cpp
 +++ b/rpcs3/Emu/System.cpp
 @@ -210,6 +210,9 @@ void Emulator::CallFromMainThread(std::function<void()>&& func, atomic_t<u32>* w
@@ -1951,7 +1953,7 @@ index 570b9db..23829d7 100644
  void Emulator::BlockingCallFromMainThread(std::function<void()>&& func, bool track_emu_state, std::source_location src_loc) const
  {
  	atomic_t<u32> wake_up = 0;
-@@ -4228,6 +4231,11 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
+@@ -4227,6 +4230,11 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
  		// Final termination from main thread (move the last ownership of join thread in order to destroy it)
  		CallFromMainThread([join_thread = std::move(join_thread), reset_emu_state, verbose_message, stop_watchdog, init_mtx, allow_autoexit, return_to_big_picture_mode, this]()
  		{

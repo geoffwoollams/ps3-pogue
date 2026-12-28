@@ -17,17 +17,17 @@ ENV CC=clang-22 CXX=clang++-22 AR=llvm-ar-22 RANLIB=llvm-ranlib-22
 
 # SDL linked in, and Vulkan's headers, which are too old in Ubuntu 22.04
 RUN cat > /tmp/sums <<'S'
-30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb  sdl.tar.gz
+60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  sdl.tar.gz
 S
 RUN set -e; mkdir /tmp/d; cd /tmp/d \
- && curl -fsSL --retry 5 -o sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz \
+ && curl -fsSL --retry 5 -o sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz \
  && sha256sum -c /tmp/sums && tar xf sdl.tar.gz \
- && u=SDL3-3.4.14/src/core/linux/SDL_udev.c && [ "$(grep -A1 'Do an initial scan' $u | grep -c 'SDL_UDEV_Scan();')" = 1 ] \
- && sed -i -e '/^ *SDL_UDEV_Scan();$/d' -e 's|// Do an initial scan of existing devices|// ps3-pogue: no look at all devices here. Nobody listens yet, and those who need one ask for it once they do|' $u \
- && cmake -G Ninja -S SDL3-3.4.14 -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+ && w=SDL3-3.4.22/src/video/wayland/SDL_waylandevents.c && [ "$(grep -c '^    if (seat->data_device->selection_offer) {$' $w)" = 1 ] \
+ && sed -i 's|^    if (seat->data_device->selection_offer) {$|    if (seat->data_device \&\& seat->data_device->selection_offer) { // ps3-pogue: not every desktop has a clipboard|' $w \
+ && cmake -G Ninja -S SDL3-3.4.22 -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
       -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_CAMERA=OFF -DSDL_GPU=OFF -DSDL_RENDER=OFF > log 2>&1 \
  && nice ninja -C b install >> log 2>&1 || { tail -40 log; exit 1; } \
- && install -D -m 644 SDL3-3.4.14/LICENSE.txt /usr/share/licences/SDL3/LICENSE.txt \
+ && install -D -m 644 SDL3-3.4.22/LICENSE.txt /usr/share/licences/SDL3/LICENSE.txt \
  && git clone -q --depth 1 -b vulkan-sdk-1.4.341.0 https://github.com/KhronosGroup/Vulkan-Headers.git vh \
  && cmake -S vh -B vb -DCMAKE_INSTALL_PREFIX=/opt/vulkan > /dev/null && cmake --install vb > /dev/null \
  && install -D -m 644 vh/LICENSE.md /usr/share/licences/Vulkan-Headers/LICENSE.md && rm -rf /tmp/d
