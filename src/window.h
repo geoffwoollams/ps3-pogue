@@ -31,8 +31,9 @@ struct WindowHandler
 namespace window
 {
 	// Ends the program with "no-window" if there is no display. opengl: for that renderer in place of Vulkan.
-	// background: controllers are heard while another window is in front
-	void open(const std::string& title, bool windowed, bool opengl, bool background, WindowHandler& handler);
+	// given: the ids of the controllers that are this copy's and no other's. Null: it has those that are nobody's while its window is
+	// the one used last
+	void open(const std::string& title, bool windowed, bool opengl, const std::vector<std::string>* given, WindowHandler& handler);
 	void set_title(const std::string& title);
 	// Handles what happened, at most `wait` ms after now, and updates what is drawn over the game
 	void turn(int wait);
@@ -45,6 +46,8 @@ namespace window
 	// From any thread: turn() returns at once
 	void wake();
 	bool menu_open();
+	// From any thread: whether a controller is this copy's now, and not another program's
+	bool hears(SDL_JoystickID which);
 	void hide();
 	PogueOverlay* overlay();
 	SDL_Window* sdl();

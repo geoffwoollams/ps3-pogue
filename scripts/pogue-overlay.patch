@@ -30,7 +30,7 @@ index 92531e7..659a6de 100644
 +pogue-overlay itself, at the address above, is under the GNU Lesser General Public License, version 3 or later, with an
 +attribution that must be kept. What it includes from others keeps its own licences (THIRD-PARTY.md).
 diff --git a/THIRD-PARTY.md b/THIRD-PARTY.md
-index e85f659..4eaabf1 100644
+index ae6166d..1eba326 100644
 --- a/THIRD-PARTY.md
 +++ b/THIRD-PARTY.md
 @@ -1,6 +1,6 @@
@@ -41,6 +41,42 @@ index e85f659..4eaabf1 100644
  combined with GPL-2.0-only programs. A program that has the overlay in it passes these notices on.
  
  | Crate | Version | Its licence | Used under | |
+diff --git a/controllers/Cargo.toml b/controllers/Cargo.toml
+index 1d38236..00d03df 100644
+--- a/controllers/Cargo.toml
++++ b/controllers/Cargo.toml
+@@ -2,7 +2,7 @@
+ name = "pogue-controllers"
+ version = "0.1.0"
+ edition = "2021"
+-license = "LGPL-3.0-or-later"
++license = "GPL-2.0-only"
+ description = "Which of the games that are open a controller is for"
+ publish = false
+ 
+diff --git a/controllers/pogue_controllers.c b/controllers/pogue_controllers.c
+index 015c2d9..135647a 100644
+--- a/controllers/pogue_controllers.c
++++ b/controllers/pogue_controllers.c
+@@ -1,4 +1,4 @@
+-/* LGPL-3.0-or-later. The folder is $XDG_RUNTIME_DIR/pogue-controllers. Each program that has something to say has one file there,
++/* GPL-2.0-only. The folder is $XDG_RUNTIME_DIR/pogue-controllers. Each program that has something to say has one file there,
+  * which it keeps locked for as long as it runs, so that a dead one's is known by its lock:
+  *     pogue-controllers 1 12              the format's version, and the file's own, one more with each change
+  *     start NAME                          the start of a game that the program is part of. No such line: one of its own
+diff --git a/controllers/pogue_controllers.h b/controllers/pogue_controllers.h
+index 66046a1..2ad5d97 100644
+--- a/controllers/pogue_controllers.h
++++ b/controllers/pogue_controllers.h
+@@ -12,7 +12,7 @@
+  *
+  * A device is what the program opens: /dev/input/event7, /dev/hidraw3, or 1-2:1.0 as libusb has it (SDL_GetJoystickPathForID gives
+  * any of them). One controller is the same one by all of these. Any thread may call these. A null PogueControllers is a program
+- * that is alone. With SDL3, pogue_overlay_sdl3.h does all this. Linux only. LGPL-3.0-or-later. */
++ * that is alone. With SDL3, pogue_overlay_sdl3.h does all this. Linux only. GPL-2.0-only. */
+ #ifndef POGUE_CONTROLLERS_H
+ #define POGUE_CONTROLLERS_H
+ 
 diff --git a/core/Cargo.toml b/core/Cargo.toml
 index 16be3ab..2973427 100644
 --- a/core/Cargo.toml
@@ -55,7 +91,7 @@ index 16be3ab..2973427 100644
  publish = false
  
 diff --git a/core/src/bar.rs b/core/src/bar.rs
-index 31a91ae..e65228c 100644
+index 852a7a6..88db85b 100644
 --- a/core/src/bar.rs
 +++ b/core/src/bar.rs
 @@ -1,5 +1,5 @@
@@ -66,7 +102,7 @@ index 31a91ae..e65228c 100644
  use crate::draw::{Canvas, Picture, Rect};
  use crate::text::{Align, Fonts, Style};
 diff --git a/core/src/draw.rs b/core/src/draw.rs
-index 80522ec..1cab7f6 100644
+index 78ac31d..e9d5a4d 100644
 --- a/core/src/draw.rs
 +++ b/core/src/draw.rs
 @@ -1,5 +1,5 @@
@@ -77,7 +113,7 @@ index 80522ec..1cab7f6 100644
  use std::sync::atomic::{AtomicU32, Ordering};
  
 diff --git a/core/src/menu.rs b/core/src/menu.rs
-index 206a8af..12203ec 100644
+index 0305b48..4bd64b1 100644
 --- a/core/src/menu.rs
 +++ b/core/src/menu.rs
 @@ -1,5 +1,5 @@
@@ -88,7 +124,7 @@ index 206a8af..12203ec 100644
  use crate::clock::{Clock, Left};
  use crate::draw::{over, premultiply, Canvas, Picture, Point, Rect};
 diff --git a/core/src/overlay.rs b/core/src/overlay.rs
-index d98af28..d440f14 100644
+index db19bce..805c1c8 100644
 --- a/core/src/overlay.rs
 +++ b/core/src/overlay.rs
 @@ -1,5 +1,5 @@
@@ -110,7 +146,7 @@ index ba7d5d5..1861921 100644
  msgstr ""
  "Language: ar\n"
 diff --git a/i18n/de.po b/i18n/de.po
-index 9343377..c6bdd3f 100644
+index d780e3f..3091257 100644
 --- a/i18n/de.po
 +++ b/i18n/de.po
 @@ -1,5 +1,5 @@
@@ -121,7 +157,7 @@ index 9343377..c6bdd3f 100644
  msgstr ""
  "Language: de\n"
 diff --git a/i18n/en-x-pirate.po b/i18n/en-x-pirate.po
-index 8ddf829..586b3f9 100644
+index 7063978..b2f094c 100644
 --- a/i18n/en-x-pirate.po
 +++ b/i18n/en-x-pirate.po
 @@ -1,5 +1,5 @@
@@ -132,7 +168,7 @@ index 8ddf829..586b3f9 100644
  msgstr ""
  "Language: en-x-pirate\n"
 diff --git a/i18n/es.po b/i18n/es.po
-index d9beda1..bbb00d0 100644
+index c68c80b..db79487 100644
 --- a/i18n/es.po
 +++ b/i18n/es.po
 @@ -1,5 +1,5 @@
@@ -187,7 +223,7 @@ index 7f4f9f3..37d64b4 100644
  msgstr ""
  "Language: it\n"
 diff --git a/i18n/ja.po b/i18n/ja.po
-index 7dbcb46..f25bd7d 100644
+index 5af29ca..c0a09e0 100644
 --- a/i18n/ja.po
 +++ b/i18n/ja.po
 @@ -1,5 +1,5 @@
@@ -198,7 +234,7 @@ index 7dbcb46..f25bd7d 100644
  msgstr ""
  "Language: ja\n"
 diff --git a/i18n/ko.po b/i18n/ko.po
-index 150c672..8e05873 100644
+index c5a1e45..5c9604c 100644
 --- a/i18n/ko.po
 +++ b/i18n/ko.po
 @@ -1,5 +1,5 @@
@@ -209,7 +245,7 @@ index 150c672..8e05873 100644
  msgstr ""
  "Language: ko\n"
 diff --git a/i18n/mi.po b/i18n/mi.po
-index 80347da..5c263d7 100644
+index 2fc887c..22733de 100644
 --- a/i18n/mi.po
 +++ b/i18n/mi.po
 @@ -1,5 +1,5 @@
@@ -231,7 +267,7 @@ index e902191..5dd5cba 100644
  msgstr ""
  "Language: pl\n"
 diff --git a/i18n/pt-BR.po b/i18n/pt-BR.po
-index debf98c..056a492 100644
+index 14d1c7e..9ca7c9e 100644
 --- a/i18n/pt-BR.po
 +++ b/i18n/pt-BR.po
 @@ -1,5 +1,5 @@
@@ -242,7 +278,7 @@ index debf98c..056a492 100644
  msgstr ""
  "Language: pt-BR\n"
 diff --git a/i18n/ru.po b/i18n/ru.po
-index 23ff8c9..f307bc8 100644
+index c73391e..609bb71 100644
 --- a/i18n/ru.po
 +++ b/i18n/ru.po
 @@ -1,5 +1,5 @@
@@ -253,7 +289,7 @@ index 23ff8c9..f307bc8 100644
  msgstr ""
  "Language: ru\n"
 diff --git a/i18n/th.po b/i18n/th.po
-index 535317e..4f0df64 100644
+index 794d00b..849db7a 100644
 --- a/i18n/th.po
 +++ b/i18n/th.po
 @@ -1,5 +1,5 @@
@@ -275,7 +311,7 @@ index cc79291..8ca7fc9 100644
  msgstr ""
  "Language: tr\n"
 diff --git a/i18n/uk.po b/i18n/uk.po
-index df3bc72..979d237 100644
+index c0e4d18..c32b6d9 100644
 --- a/i18n/uk.po
 +++ b/i18n/uk.po
 @@ -1,5 +1,5 @@
@@ -319,7 +355,7 @@ index 85c1531..50afaed 100644
  msgstr ""
  "Language: zh-TW\n"
 diff --git a/include/pogue_overlay.h b/include/pogue_overlay.h
-index 04aa089..6415ccc 100644
+index c18e250..43b3a41 100644
 --- a/include/pogue_overlay.h
 +++ b/include/pogue_overlay.h
 @@ -9,7 +9,7 @@
@@ -332,7 +368,7 @@ index 04aa089..6415ccc 100644
  #define POGUE_OVERLAY_H
  
 diff --git a/sdl3/pogue_overlay_sdl3.c b/sdl3/pogue_overlay_sdl3.c
-index 61cd1c4..daea867 100644
+index c65238f..472f664 100644
 --- a/sdl3/pogue_overlay_sdl3.c
 +++ b/sdl3/pogue_overlay_sdl3.c
 @@ -1,4 +1,4 @@
@@ -340,9 +376,9 @@ index 61cd1c4..daea867 100644
 +/* GPL-2.0-only. The bar's behaviour is wine-pogue's; SDL moves and resizes the window. */
  #include "pogue_overlay_sdl3.h"
  
- #define MOST_PADS 16
+ #include "pogue_controllers.h"
 diff --git a/sdl3/pogue_overlay_sdl3.h b/sdl3/pogue_overlay_sdl3.h
-index de06f1d..c057ca0 100644
+index 6523ca7..338fad0 100644
 --- a/sdl3/pogue_overlay_sdl3.h
 +++ b/sdl3/pogue_overlay_sdl3.h
 @@ -10,7 +10,7 @@

@@ -88,9 +88,9 @@ def main():
     # nothing is in front: no copy's window has the keyboard
     focus(0)
     for each, expected in (one, f"player 1: {CROSS}{STILL}; open: 1"), (two, f"player 1: {CIRCLE}{STILL}; open: 2"), \
-            (serials, f"player 1: {CROSS}{STILL}; open: 1"), (usual, f"player 1:{STILL}; open: 1 2"):
+            (serials, f"player 1: {CROSS}{STILL}; open: 1"), (usual, f"player 1: {CROSS} {CIRCLE}{STILL}; open: 1 2"):
         got = each.input("0 hold 1:cross", "0 hold 2:circle")
-        check(each.name + " hears its own controller only", got == expected, got)
+        check(each.name + " hears its own controllers only", got == expected, got)
         each.do("0 release 1:cross", "0 release 2:circle", "0 shake", "0 report")
         check(each.name + " plays on", re.search(r"[1-9]\d*\.\d shown", each.wait("report: ")))
     for each, own in (one, "1"), (two, "2"), (serials, "1"):

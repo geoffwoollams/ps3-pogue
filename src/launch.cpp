@@ -113,7 +113,10 @@ namespace
 			if (m_options.title.empty())
 				m_options.title = m_game.name;
 			const bool only = m_options.only_players || setting(m_options, "only_players") == "on";
-			window::open(m_options.title, m_options.windowed, opengl, only, *this);
+			std::vector<std::string> given;
+			for (const auto& [id, player] : m_options.players)
+				given.push_back(id);
+			window::open(m_options.title, m_options.windowed, opengl, only ? &given : nullptr, *this);
 			g_wake_main = window::wake;
 			g_game_ended = []
 			{
@@ -124,7 +127,7 @@ namespace
 			};
 			set_loading_text({m_options.title, m_options.wait_text.empty() ? wait_text() : m_options.wait_text, m_options.progress});
 			script::open({[this](const std::string& file, int width) { shot(file, width); }, [this] { quit(); }, [this] { report(); }});
-			m_input.start(m_options.players, setting(m_options, "rumble") == "on", setting(m_options, "motion") == "on", only, only || window::in_parent());
+			m_input.start(m_options.players, setting(m_options, "rumble") == "on", setting(m_options, "motion") == "on", only, SDL_GetHintBoolean(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, false));
 
 			const std::string config = core_settings(m_options, cards, window::display_height());
 			const std::string config_file = data_folder() + "/settings.yml";

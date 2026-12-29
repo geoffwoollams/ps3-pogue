@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "input.h"
+#include "window.h"
 
 #include "Emu/Io/PadHandler.h"
 #include "Emu/Cell/timers.hpp"
@@ -632,7 +633,8 @@ void pad_thread::operator()()
 			shaken[i] = now;
 			std::lock_guard lock(s_mutex);
 			for (SDL_Gamepad* gamepad : s_gamepads[i])
-				SDL_RumbleGamepad(gamepad, static_cast<u16>(wanted.first * 257), wanted.second ? 65535 : 0, any ? 1000 : 0);
+				if (window::hears(SDL_GetGamepadID(gamepad)))
+					SDL_RumbleGamepad(gamepad, static_cast<u16>(wanted.first * 257), wanted.second ? 65535 : 0, any ? 1000 : 0);
 		}
 
 		// After a dialog of the console closed, the game sees nothing until its buttons are let go

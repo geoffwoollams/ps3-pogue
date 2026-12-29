@@ -289,13 +289,13 @@ namespace
 
 namespace window
 {
-	void open(const std::string& title, bool windowed, bool opengl, bool background, WindowHandler& handler)
+	void open(const std::string& title, bool windowed, bool opengl, const std::vector<std::string>* given, WindowHandler& handler)
 	{
 		s_handler = &handler;
 		s_opengl = opengl;
 		SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 		read_parent();
-		background |= s_parent != 0;
+		const bool background = given || s_parent;
 		SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
 		SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, background ? "1" : "0");
 		SDL_SetAppMetadata("ps3-pogue", PS3_POGUE_VERSION, "ps3-pogue");
@@ -357,6 +357,15 @@ namespace window
 			SDL_GL_MakeCurrent(nullptr, nullptr);
 		}
 		s_helper = pogue_overlay_sdl3_attach(s_overlay, s_window);
+		if (given)
+		{
+			// (an empty list isn't none)
+			std::vector<const char*> ids;
+			for (const std::string& id : *given)
+				ids.push_back(id.c_str());
+			ids.push_back(nullptr);
+			pogue_overlay_sdl3_give(s_helper, ids.data(), static_cast<int>(given->size()));
+		}
 		// The menu opens every controller it finds as it starts. Later ones it is told of, and takes() keeps the others' from it
 		if (background)
 			find_controllers();
@@ -480,6 +489,11 @@ namespace window
 	bool menu_open()
 	{
 		return pogue_overlay_has_input(s_overlay);
+	}
+
+	bool hears(SDL_JoystickID which)
+	{
+		return pogue_overlay_sdl3_hears(s_helper, which);
 	}
 
 	PogueOverlay* overlay()
