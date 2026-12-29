@@ -298,7 +298,7 @@ namespace window
 		const bool background = given || s_parent;
 		SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
 		SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, background ? "1" : "0");
-		SDL_SetAppMetadata("ps3-pogue", PS3_POGUE_VERSION, "ps3-pogue");
+		SDL_SetAppMetadata("ps3-pogue", PS3_POGUE_VERSION, "pogue");
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 			fail("no-window", "no window can be opened: "s + SDL_GetError());
 		if (const std::string_view driver = SDL_GetCurrentVideoDriver(); driver != "wayland" && driver != "x11")
@@ -379,6 +379,25 @@ namespace window
 	{
 		SDL_SetWindowTitle(s_window, title.c_str());
 		pogue_overlay_set_title(s_overlay, title.c_str());
+	}
+
+	void set_icon(const std::string& png)
+	{
+		const char* path = std::getenv("POGUE_OVERLAY_ICON");
+		SDL_Surface* icon = path && *path ? SDL_LoadPNG(path) : nullptr;
+		if (!icon && !png.empty())
+		{
+			if (SDL_Surface* own = SDL_LoadPNG_IO(SDL_IOFromConstMem(png.data(), png.size()), true))
+			{
+				icon = SDL_ConvertSurface(own, SDL_PIXELFORMAT_RGBA32);
+				SDL_DestroySurface(own);
+			}
+			if (icon && icon->pitch == icon->w * 4)
+				pogue_overlay_set_icon(s_overlay, icon->w, icon->h, static_cast<const uint8_t*>(icon->pixels));
+		}
+		if (icon)
+			SDL_SetWindowIcon(s_window, icon);
+		SDL_DestroySurface(icon);
 	}
 
 	u64 since_turn()

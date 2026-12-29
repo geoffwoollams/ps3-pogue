@@ -117,6 +117,7 @@ namespace
 			for (const auto& [id, player] : m_options.players)
 				given.push_back(id);
 			window::open(m_options.title, m_options.windowed, opengl, only ? &given : nullptr, *this);
+			window::set_icon(m_game.icon);
 			g_wake_main = window::wake;
 			g_game_ended = []
 			{

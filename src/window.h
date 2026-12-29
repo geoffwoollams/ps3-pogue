@@ -35,6 +35,7 @@ namespace window
 	// the one used last
 	void open(const std::string& title, bool windowed, bool opengl, const std::vector<std::string>* given, WindowHandler& handler);
 	void set_title(const std::string& title);
+	void set_icon(const std::string& png); // the game's own, for where the launcher gave none
 	// Handles what happened, at most `wait` ms after now, and updates what is drawn over the game
 	void turn(int wait);
 	// From another thread: whether the last turn() is over a second ago and the player has asked to close the window since. With
