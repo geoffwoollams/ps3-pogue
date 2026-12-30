@@ -8,9 +8,8 @@ arm64=1; [ "${1:-}" != --no-arm64 ] || { arm64=; shift; }
 arches="x86_64${arm64:+ aarch64}"
 tag=$1 out=dist/$1
 [ "$(git describe --tags --always --dirty)" = "$tag" ] || { echo "not a clean checkout of $tag" >&2; exit 1; }
-for f in release_deltas.py make_delta.py apply_delta.c pogue_update.c pogue_update.h zstddeclib.c; do
-    [ -e upstream/pogue-overlay/update/$f ] || { echo "upstream/pogue-overlay is too old: it has no update/$f" >&2; exit 1; }
-done
+[ -x upstream/pogue-overlay/update/release_deltas.py ] || { echo "upstream/pogue-overlay is too old: it has no update/release_deltas.py" >&2; exit 1; }
+upstream/pogue-overlay/update/release_deltas.py --check || exit 1
 scripts/build.sh $arches
 scripts/ffmpeg-source.sh
 scripts/libraries-source.sh
