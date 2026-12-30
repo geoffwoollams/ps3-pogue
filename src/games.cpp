@@ -217,7 +217,7 @@ namespace
 
 	void look(const std::string& path, int depth, int& left, std::vector<Game>& out)
 	{
-		if (folder_game(path, out) || depth > 6)
+		if (folder_game(path, out) || depth > 12)
 			return;
 		std::vector<std::string> folders;
 		for (const auto& entry : fs::dir(path))
