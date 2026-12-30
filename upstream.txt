@@ -219,7 +219,7 @@ rpcs3/3rdparty/GPUOpen/VulkanMemoryAllocator https://github.com/GPUOpen-Librarie
     !/README.md
 # This copy is under the GNU General Public License, version 2 only, by its author, Geoff Woollams. pogue-overlay itself is under
 # another licence. scripts/pogue-overlay.patch has what that changes in its files, and COPYING is LICENSE here
-pogue-overlay https://github.com/geoffwoollams/pogue-overlay.git e480eb7bfd4853994d890075de1c5525eb14f6a3
+pogue-overlay https://github.com/geoffwoollams/pogue-overlay.git 4e00c8b298514c61ebafe437fe4c4ddeddf2308a
     /.*
     /COPYING
     /COPYING.LIB
