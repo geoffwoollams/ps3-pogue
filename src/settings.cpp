@@ -336,10 +336,10 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 	const std::string resolution = setting(options, "resolution");
 	if (resolution == "auto")
 	{
-		// The console draws 720 lines, as a rule. More only where the graphics card has power to spare
+		// The console draws 720 lines, as a rule. More only on a graphics card with 12 GB, which has power to spare (and says a little less)
 		int percent = 100;
-		if (card && card->discrete && card->memory >= 5ull << 30)
-			percent = display_height >= 2100 ? (card->memory >= 10ull << 30 ? 300 : 200) : display_height >= 1400 ? 200 : display_height >= 1000 ? 150 : 100;
+		if (card && card->discrete && card->memory >= 23ull << 29)
+			percent = display_height >= 1400 ? 200 : display_height >= 1000 ? 150 : 100;
 		if (options.recommended.find("Resolution Scale") == umax)
 			put(*config, "Video/Resolution Scale", std::to_string(percent));
 	}
