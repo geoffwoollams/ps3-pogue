@@ -1,0 +1,10 @@
+[package]
+name = "pogue-update"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+description = "Puts the newest release of a runner in place, when the player asks for it"
+publish = false
+
+[lib]
+path = "lib.rs"

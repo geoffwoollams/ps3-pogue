@@ -390,3 +390,37 @@ index 6523ca7..338fad0 100644
  #ifndef POGUE_OVERLAY_SDL3_H
  #define POGUE_OVERLAY_SDL3_H
  
+diff --git a/update/Cargo.toml b/update/Cargo.toml
+index 6ac8b23..69dd95d 100644
+--- a/update/Cargo.toml
++++ b/update/Cargo.toml
+@@ -2,7 +2,7 @@
+ name = "pogue-update"
+ version = "0.1.0"
+ edition = "2021"
+-license = "LGPL-3.0-or-later"
++license = "GPL-2.0-only"
+ description = "Puts the newest release of a runner in place, when the player asks for it"
+ publish = false
+ 
+diff --git a/update/pogue_update.c b/update/pogue_update.c
+--- a/update/pogue_update.c
++++ b/update/pogue_update.c
+@@ -1,4 +1,4 @@
+-/* LGPL-3.0-or-later. Beside the program's folder FOLDER, all of this is in .FOLDER.update, which is gone at the end:
++/* GPL-2.0-only. Beside the program's folder FOLDER, all of this is in .FOLDER.update, which is gone at the end:
+  *     lock      held for as long as an update is at work
+  *     sums      the release's checksums
+  *     delta     a download of what changed between two releases
+diff --git a/update/pogue_update.h b/update/pogue_update.h
+--- a/update/pogue_update.h
++++ b/update/pogue_update.h
+@@ -18,7 +18,7 @@
+  *
+  * It needs curl or wget, tar, xz and sha256sum on the computer, which know its certificates and proxies. Messages are English, on
+  * stderr. Linux only.
+- * pogue_update.c includes zstddeclib.c, which has to be beside it and isn't compiled by itself. LGPL-3.0-or-later. */
++ * pogue_update.c includes zstddeclib.c, which has to be beside it and isn't compiled by itself. GPL-2.0-only. */
+ #ifndef POGUE_UPDATE_H
+ #define POGUE_UPDATE_H
+ 
