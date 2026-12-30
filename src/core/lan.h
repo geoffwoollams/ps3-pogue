@@ -19,7 +19,8 @@ namespace lan
 
 	// Before the core starts. What tells this console from others is kept in the folder. Peers: where to look for others as well,
 	// "address or name[:port]", separated by commas. Name: what the player is called, or empty for a drawn one
-	Console start(bool on, const std::string& folder, const std::string& peers, const std::string& name);
+	// Internet: whether the game reaches anything but other consoles and what is on this computer's networks
+	Console start(bool on, bool internet, const std::string& folder, const std::string& peers, const std::string& name);
 	// Tells the others that this one is gone
 	void stop();
 

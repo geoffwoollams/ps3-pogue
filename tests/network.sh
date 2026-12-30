@@ -6,12 +6,12 @@
 cd "$(dirname "$0")/.." || exit 1
 if [ -z "${2:-}" ]; then # the parts at once, each with computers of its own
     rm -rf "$1/network"; mkdir -p "$1/network"
-    for parts in "cable outside off" "copies tunnel named" four $([ -n "${OTHER:-}" ] || echo names); do
+    for parts in "cable outside off web" "copies tunnel named" four $([ -n "${OTHER:-}" ] || echo names); do
         for part in $parts; do unshare -rn tests/network.sh "$1" $part > "$1/network/$part.out" 2>&1 & done; wait
     done
     cat "$1"/network/*.out
     cat "$1"/network/*/count | awk '{ p += $1; f += $2 } END { print p, f }' > "$1/network.count"
-    [ "$(cat "$1"/network/*/count | wc -l)" = $([ -n "${OTHER:-}" ] && echo 7 || echo 8) ] && [ "$(cut -d' ' -f2 "$1/network.count")" = 0 ]; exit
+    [ "$(cat "$1"/network/*/count | wc -l)" = $([ -n "${OTHER:-}" ] && echo 8 || echo 9) ] && [ "$(cut -d' ' -f2 "$1/network.count")" = 0 ]; exit
 fi
 . tests/alone.sh
 work=$1/network/$2 program=${PS3_POGUE:-$PWD/dist/ps3-pogue/ps3-pogue} failed=0 passed=0 ready=$1/ready
@@ -171,6 +171,25 @@ same "$(cat "$work/first")" "$(cat "$work/again")" "names drawn, the second time
 same "$(tr ',' '\n' < "$work/first" | uniq | grep -cxFf src/player_names.txt)" 2 "drawn names from the list"
 some "" alone names --set lan_play=off --set player_name=Kiri; same "$(told alone)" "Kiri," "the name without a network"
  ;;
+
+# the internet: a server and one that looks up names, which only a game hears of that may use it, with or without the local network
+web)
+second ip addr add 203.0.113.5/32 dev cable; ip route add default via 10.77.0.2
+echo "nameserver 127.0.0.1" > "$work/resolv.conf"
+second python3 tests/net.py serve "$work/heard" & serves=$!; python3 tests/net.py look-up "$work/heard" & looks=$!
+asking() { WORK=$work unshare -m bash -c 'mount --bind "$WORK/resolv.conf" /etc/resolv.conf && exec "$@"' - "$@"; }
+OTHER=$program
+run asking shut web
+answer shut web '{d[x] for x in ("asks", "connect to a number", "sent")}' "{-65}"
+answer shut web 'd["told"] < 0 and d["connect"] < 0 and d["received"] < 0' True
+same "$(cat "$work/heard" 2> /dev/null)" "" "what was heard of a game without the internet"
+for each in "open-1 on" "open-2 off"; do
+    run asking "${each% *}" web --set internet=on --set lan_play="${each#* }"
+    answer "${each% *}" web '[d[x] for x in ("asks", "told", "connect", "stream sent", "stream received", "connect to a number", "sent", "received")]' "[29, 45, 0, 5, 10, 0, 3, 6]"
+    answer "${each% *}" web '(d["from"], d["stream from"])' "('8.8.8.8', '203.0.113.5')"
+done
+same "$(LC_ALL=C sort "$work/heard" | uniq -c | awk '{print $1, $2, $3}' | paste -sd,)" "4 TCP ,2 UDP 7,2 name " "what was heard"
+kill $serves $looks ;;
 
 # switched off: no port at all
 off)

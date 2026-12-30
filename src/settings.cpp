@@ -62,8 +62,10 @@ namespace
 				{{"cross", "Enter with cross"}, {"circle", "Enter with circle"}}},
 			{"sound", "Audio/Audio Format", "What the game is told is connected",
 				{{"stereo", "Stereo"}, {"surround", "Surround 5.1"}, {"surround7", "Surround 7.1"}}},
-			{"lan_play", nullptr, "Playing with others over a local network or a VPN, in games with a LAN mode; off: the game sees no network",
+			{"lan_play", nullptr, "Playing with others over a local network or a VPN, in games with a LAN mode; off: the game sees no network, unless it may use the internet",
 				{{"on", nullptr}, {"off", nullptr}}},
+			{"internet", nullptr, "Games can use the internet: names, and their own servers, where there are still some. Never the console maker's online service",
+				{{"off", nullptr}, {"on", nullptr}}},
 			{"lan_peers", nullptr, "Where to look for others who aren't found by themselves: addresses or names, separated by commas, each with :PORT if it isn't the usual one"},
 			{"player_name", nullptr, "What games call the player: up to 15 letters A to Z, digits and single spaces, a letter first; empty: a name from a list, always the same one"},
 			{"volume", nullptr, "0 to 100; as it was last time without it", {}, 0, 100},
@@ -364,8 +366,8 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 		}
 	}
 
-	// Only other consoles (lan.cpp), whatever was asked for
-	put(*config, "Net/Internet enabled", setting(options, "lan_play") == "on" ? "Connected" : "Disconnected");
+	// Only what lan.cpp lets through, whatever was asked for
+	put(*config, "Net/Internet enabled", setting(options, "lan_play") == "on" || setting(options, "internet") == "on" ? "Connected" : "Disconnected");
 	put(*config, "Net/PSN status", "Disconnected");
 	put(*config, "Net/UPNP Enabled", "false");
 	put(*config, "Net/IP swap list", "");

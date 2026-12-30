@@ -49,7 +49,8 @@ ports, which they choose themselves. [Playing together](https://github.com/geoff
   start is.
 - LAN and System Link games find each other on a local network or a VPN with nothing to set up, also between several copies on one computer,
   and each player has a name of their own.
-- There is no online service and no account: network play is between your own computers.
+- There is no online service and no account: network play is between your own computers. Games are cut off from the internet unless you
+  let one use it.
 - SPU programs are compiled once and kept, so later starts are quicker: in one game about 4,800 of them are ready in 0.02 seconds instead
   of 3.
 - Repaired: Call of Duty 4 no longer hangs or crashes on a busy computer.

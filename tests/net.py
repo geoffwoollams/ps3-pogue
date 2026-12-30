@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes small PlayStation 3 programs that use the console's network and nothing else: usage: net.py FOLDER
 Each is a list of the console's system calls, and writes what they answered to /dev_hdd0/tmp/net.bin.
-With "read FILE", prints that as a list, and with "names FILE" what the program "names" was told. With "attack ADDRESS", is another console in the network that means no good."""
+With "read FILE", prints that as a list, and with "names FILE" what the program "names" was told. With "attack ADDRESS", is another console in the network that means no good, with "serve FILE" and "look-up FILE" the internet."""
 import json, os, socket, struct, sys, time
 import draw
 
@@ -210,6 +210,71 @@ def outside():
     return p
 
 
+def web():
+    """Looks up a name, asks the server that has it by a stream, and it and a number by themselves"""
+    p = Program()
+    s, stream, second = p.socket(DATAGRAM, "socket", 2000000), p.socket(STREAM, "stream", 5000000), p.socket(STREAM, "second stream", 5000000)
+    ask = p.put(struct.pack(">HHHHHH", 7, 0x100, 1, 0, 0, 0) + b"\6server\4test\0" + struct.pack(">HH", 1, 1))
+    who, size, room = p.put(bytes(16)), p.put(struct.pack(">I", 16)), p.put(bytes(64))
+    p.call(SEND, s, ask, 29, 0, p.address("8.8.8.8", 53), 16, name="asks")
+    p.call(RECV, s, room, 64, 0, who, size, name="told")
+    p.copy(who + 4, DATA + 0x1fe0)
+    there = p.address("0.0.0.0", 80)
+    p.copy(room + 41, there + 4)  # the answer: the question, and then a name[2] kind[2] class[2] time[4] size[2] address[4]
+    p.copy(there + 4, DATA + 0x1fe4)
+    p.call(CONNECT, stream, there, 16, name="connect")
+    p.call(SEND, stream, p.put(b"hello"), 5, 0, 0, 0, name="stream sent")
+    p.call(RECV, stream, room, 64, 0, 0, 0, name="stream received")
+    p.call(CONNECT, second, p.address("203.0.113.5", 80), 16, name="connect to a number")
+    p.call(SEND, s, p.put(b"out"), 3, 0, p.address("203.0.113.5", 7), 16, name="sent")
+    p.call(RECV, s, room, 64, 0, who, size, name="received")
+    return p
+
+
+def serve(log):
+    """Is a server on the internet, and writes down what reaches it"""
+    import threading
+    streams, datagrams = socket.create_server(("203.0.113.5", 80)), socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    datagrams.bind(("203.0.113.5", 7))
+    every = [datagrams]
+    for ip, port in (("0.0.0.0", 53), ("203.0.113.5", PORT)):  # (others are looked for by broadcast on the cable, which isn't the internet)
+        every.append(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        every[-1].bind((ip, port))
+
+    def note(what):
+        with open(log, "a") as file:
+            file.write(what + "\n")
+
+    def hear(s):
+        while True:
+            text, who = s.recvfrom(2048)
+            note(f"UDP {s.getsockname()[1]}")
+            if s is datagrams:
+                s.sendto(text * 2, who)
+    for each in every:
+        threading.Thread(target=hear, args=(each,), daemon=True).start()
+    while True:
+        one = streams.accept()[0]
+        note("TCP")
+        one.settimeout(3)
+        try:
+            one.sendall(one.recv(64) * 2)
+        except OSError:
+            pass
+        one.close()
+
+
+def look_up(log):
+    """Is the server that looks up names for a computer: each is 203.0.113.5"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 53))
+    while True:
+        text, who = s.recvfrom(512)
+        with open(log, "a") as file:
+            file.write("name\n")
+        s.sendto(text[:2] + struct.pack(">HHHHH", 0x8180, 1, 1, 0, 0) + text[12:] + struct.pack(">HHHIH", 0xc00c, 1, 1, 60, 4) + socket.inet_aton("203.0.113.5"), who)
+
+
 def hears(seconds):
     """Counts what comes in, while others send it all kinds of things"""
     p = Program()
@@ -354,9 +419,13 @@ elif sys.argv[1] == "names":
     print(json.dumps(names_told(open(sys.argv[2], "rb").read())))
 elif sys.argv[1] == "attack":
     attack(sys.argv[2])
+elif sys.argv[1] == "serve":
+    serve(sys.argv[2])
+elif sys.argv[1] == "look-up":
+    look_up(sys.argv[2])
 else:
     os.makedirs(sys.argv[1], exist_ok=True)
-    for name, program in (("host", host()), ("join", join()), ("once", join(once=True)), ("outside", outside()), ("hears", hears(10)), ("quiet", quiet()), ("refused", refused()), ("lone-host", host(False, 20)), ("lone-join", join(False, 20)),
+    for name, program in (("host", host()), ("join", join()), ("once", join(once=True)), ("outside", outside()), ("hears", hears(10)), ("quiet", quiet()), ("web", web()), ("refused", refused()), ("lone-host", host(False, 20)), ("lone-join", join(False, 20)),
                           *(("four-%d" % n, one_of_four(n)) for n in range(1, 5))):
         write(sys.argv[1], name, program)
     p, start = names()
