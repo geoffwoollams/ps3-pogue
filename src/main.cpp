@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.h"
+#include "pogue_update.h"
 
 #include "rpcs3_version.h"
 
@@ -28,7 +29,8 @@ namespace
 		"      --patch-value NAME=VALUE   one of the values of the patch named last\n"
 		"      --wait-text TEXT      what is shown while the game is made ready\n"
 		"      --progress            says how far that is, a line of JSON each time\n"
-		"  ps3-pogue version\n";
+		"  ps3-pogue version\n"
+		"  ps3-pogue update                         gets the newest release and puts it in this one's place\n";
 
 	[[noreturn]] void usage(const std::string& problem = {})
 	{
@@ -58,6 +60,13 @@ int main(int argc, char** argv)
 		usage();
 
 	const std::string command = args[0];
+	if (command == "update" && argc == 2)
+	{
+		PogueUpdate update{};
+		update.name = "ps3-pogue";
+		update.version = PS3_POGUE_VERSION;
+		leave(pogue_update(&update));
+	}
 	Options options;
 	std::string path, icons;
 	bool all = false;

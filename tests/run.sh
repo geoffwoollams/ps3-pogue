@@ -70,6 +70,10 @@ elif cc -std=gnu11 -Isrc "-DNAMES_LIST=\"$PWD/src/player_names.txt\"" tests/name
     unshare --map-current-user -n timeout 60 "$work/names/test" "$work/names" && ok || bad "names.c"
 else bad "names.c can't be compiled"; fi
 "$program" controllers > "$work/controllers.json"; same "$(json "$work/controllers.json" 'type(d).__name__')" list controllers
+"$program" update now 2> /dev/null; same $? 2 "update takes nothing else: its status"
+mkdir -p "$work/pogue/a/runtime"; cp "$program" "$work/pogue/a/runtime/ps3-pogue"
+same "$("$work/pogue/a/runtime/ps3-pogue" update 2>&1; echo $?)" "ps3-pogue: this one belongs to Pogue, which updates it
+1" "update of Pogue's own copy"
 "$program" version | grep -q "^ps3-pogue .*RPCS3" && ok || bad version
 patches() { # LIST PATH EXPRESSION EXPECTED [--all]
     local data; data=$(mktemp -d -p "$work"); [ -z "$1" ] || { mkdir "$data/patches"; cp "$files/patches/$1patch.yml" "$data/patches/"; }

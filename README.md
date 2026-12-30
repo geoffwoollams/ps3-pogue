@@ -34,6 +34,9 @@ part is translated anew.
 The wiki has [all commands, patches and folders](https://github.com/geoffwoollams/ps3-pogue/wiki/Using-it-without-Pogue), [the settings](https://github.com/geoffwoollams/ps3-pogue/wiki/Settings), and
 [what to do when something goes wrong](https://github.com/geoffwoollams/ps3-pogue/wiki/Troubleshooting).
 
+`ps3-pogue update` gets the newest release and puts it in place of this one; saves, states and settings stay. Pogue updates
+the copy it has by itself.
+
 ## Playing
 
 The menu (volume, screenshot, quit) opens with View+B on a controller or Shift+Esc, and the game waits while it is open. F11 or

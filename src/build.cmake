@@ -23,7 +23,7 @@ target_compile_definitions(ps3-pogue PRIVATE PS3_POGUE_VERSION="${PS3_POGUE_VERS
 # The list becomes part of the program as it is
 set_source_files_properties(${here}/names.c PROPERTIES COMPILE_DEFINITIONS "NAMES_LIST=\"${here}/player_names.txt\"" COMPILE_OPTIONS -fno-lto
     OBJECT_DEPENDS ${here}/player_names.txt)
-target_link_libraries(ps3-pogue PRIVATE rpcs3_emu pogue-overlay-sdl3
+target_link_libraries(ps3-pogue PRIVATE rpcs3_emu pogue-overlay-sdl3 pogue-update
     3rdparty::zlib 3rdparty::libcurl 3rdparty::yaml-cpp 3rdparty::fusion X11::X11 rt ${CMAKE_DL_LIBS})
 # (spu_code.cpp needs the number of the build)
 target_link_options(ps3-pogue PRIVATE -Wl,--build-id=sha1 -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,--as-needed)
