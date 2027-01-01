@@ -46,7 +46,7 @@ static void no_random_bytes(unsigned char *to, unsigned long long count);
 #undef randombytes
 #undef FOR
 #undef sv
-static void no_random_bytes(unsigned char *to, unsigned long long count) { (void)to, (void)count, abort(); }
+__attribute__((noreturn)) static void no_random_bytes(unsigned char *to, unsigned long long count) { (void)to, (void)count, abort(); }
 
 #if defined(__aarch64__)
 #define ARCH "aarch64"
@@ -1128,6 +1128,17 @@ static bool replace(const Work *w, const PogueUpdate *u, const char *program, co
     sigfillset(&all);
     sigprocmask(SIG_BLOCK, &all, &before);
     bool good = !told_to_stop && swap(w, new);
+    /* One that was started since it was looked for runs from the old folder, which is deleted next: then that goes back.
+     * The old one is where the new one was, or in old after a swap in two steps. */
+    Work was = *w;
+    char old[PATH_MAX];
+    struct stat s;
+    bool apart = good && lstat(new, &s) && errno == ENOENT;
+    if (good && put(was.folder, sizeof was.folder, apart ? "%s/old" : "%s", apart ? w->beside : new) && put(old, sizeof old, "%s/%s", was.folder, program) && is_running(&was, old)) {
+        good = false;
+        if (apart ? rename(w->folder, new) || rename(was.folder, w->folder) : !swap(w, new)) say(w, "%s is in %s now: move it back", w->folder, was.folder);
+        else say(w, "%s is running: close it first", w->name);
+    }
     sigprocmask(SIG_SETMASK, &before, NULL);
     if (!good) return false;
     say(w, "%s: %s is now %s", own, u->version, tag);
