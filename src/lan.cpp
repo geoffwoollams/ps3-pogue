@@ -8,8 +8,9 @@
 //
 // The others are found with greetings (Kind::hello): to the broadcast address of every interface that has one, and one by one to
 // this computer's other copies, to Tailscale's devices, to the small networks of interfaces without broadcast, to the lan_peers
-// setting, and to those the others know. An answer has to repeat the number that was in the greeting, so an address counts only
-// once something sent there has arrived. A game's broadcast is sent to every console that was found.
+// setting, and to those the others know. An answer has to repeat the number that was in the greeting, which is another for every
+// address, so an address counts only once something sent there has arrived. A game's broadcast is sent to every console that was
+// found.
 //
 // That begins with the program, because games ask for the player's name early, and it has to be another than everybody else's
 // (names.h). Strangers are looked for only a short while then, and again as soon as the game uses the network.
@@ -93,7 +94,7 @@ namespace
 
 	struct Socket
 	{
-		bool datagram = false, reusable = false, loopback = false, any = true, listening = false;
+		bool datagram = false, reusable = false, loopback = false, any = true, listening = false, bound = false;
 		u16 port = 0;
 		End to{};                               // connected
 		std::vector<u8> opening;                // of a stream, not sent yet
@@ -134,7 +135,13 @@ namespace
 	s64 s_began = 0;
 	std::vector<u8> s_names; // as the others were told last
 	int s_net = -1, s_wake = -1;
-	u32 s_number = 0;
+	std::array<u8, 16> s_secret{}; // for the numbers in greetings
+	struct Net
+	{
+		u32 address, mask, everyone;
+	};
+	std::vector<Net> s_nets; // the networks that were greeted as a whole
+	std::set<u32> s_named;   // the addresses of the lan_peers setting
 	u16 s_next_port = 49152;
 
 	atomic_t<s64> s_sent = 0, s_received = 0;
@@ -154,17 +161,27 @@ namespace
 	{
 		if (!(a >> 24) || is_loopback(a) || is_console_net(a) || is_everyone(a) || a >> 20 == 0xac1 || a >> 16 == 0xc0a8 || a >> 16 == 0xa9fe || a >> 22 == 0x191)
 			return false;
-		if (const fs::file file{"/proc/net/route"})
+		// Read again after a second at the earliest: a game asks for every packet it sends
+		static std::mutex mutex;
+		static std::vector<std::pair<u32, u32>> nets;
+		static s64 read_at = 0;
+		std::lock_guard lock(mutex);
+		if (const s64 time = now(); !read_at || time - read_at > 1000)
 		{
-			for (const std::string& line : fmt::split(file.to_string(), {"\n"}))
+			read_at = time;
+			nets.clear();
+			if (const fs::file file{"/proc/net/route"})
 			{
-				u32 to = 0, mask = 0;
-				// (a way for half the internet is that of a VPN that everything goes through)
-				if (std::sscanf(line.c_str(), "%*s %x %*x %*x %*d %*d %*d %x", &to, &mask) == 2 && ntohl(mask) >= 0xff000000 && (a & ntohl(mask)) == ntohl(to))
-					return false;
+				for (const std::string& line : fmt::split(file.to_string(), {"\n"}))
+				{
+					u32 to = 0, mask = 0;
+					// (a way for half the internet is that of a VPN that everything goes through)
+					if (std::sscanf(line.c_str(), "%*s %x %*x %*x %*d %*d %*d %x", &to, &mask) == 2 && ntohl(mask) >= 0xff000000)
+						nets.emplace_back(ntohl(to), ntohl(mask));
+				}
 			}
 		}
-		return true;
+		return std::none_of(nets.begin(), nets.end(), [&](const auto& net) { return (a & net.second) == net.first; });
 	}
 
 	std::string text(u32 a) { return fmt::format("%u.%u.%u.%u", a >> 24, a >> 16 & 255, a >> 8 & 255, a & 255); }
@@ -198,17 +215,30 @@ namespace
 	// The server that looks up names for this computer, or else the one the game asks
 	End name_server(const End& asked)
 	{
-		if (const fs::file file{"/etc/resolv.conf"})
+		// As the routes above
+		static std::mutex mutex;
+		static u32 server = 0;
+		static s64 read_at = 0;
+		std::lock_guard lock(mutex);
+		if (const s64 time = now(); !read_at || time - read_at > 1000)
 		{
-			for (const std::string& line : fmt::split(file.to_string(), {"\n"}))
+			read_at = time;
+			server = 0;
+			if (const fs::file file{"/etc/resolv.conf"})
 			{
-				char word[64]{};
-				in_addr a{};
-				if (std::sscanf(line.c_str(), " nameserver %63s", word) == 1 && ::inet_pton(AF_INET, word, &a) == 1)
-					return {ntohl(a.s_addr), asked.port};
+				for (const std::string& line : fmt::split(file.to_string(), {"\n"}))
+				{
+					char word[64]{};
+					in_addr a{};
+					if (std::sscanf(line.c_str(), " nameserver %63s", word) == 1 && ::inet_pton(AF_INET, word, &a) == 1)
+					{
+						server = ntohl(a.s_addr);
+						break;
+					}
+				}
 			}
 		}
-		return asked;
+		return server ? End{server, asked.port} : asked;
 	}
 
 	// ---- packets
@@ -345,9 +375,36 @@ namespace
 		return out;
 	}
 
+	// The number for greetings to an address. Nobody else can work out another address's
+	u32 number_for(u32 ip)
+	{
+		u8 in[sizeof(s_secret) + 4], out[20];
+		std::memcpy(in, s_secret.data(), sizeof(s_secret));
+		std::memcpy(in + sizeof(s_secret), &ip, 4);
+		sha1(in, sizeof(in), out);
+		u32 number;
+		std::memcpy(&number, out, 4);
+		return number;
+	}
+
+	// Whether an answer from there repeats what was sent there, or to everybody on a network it is on
+	bool number_fits(u32 number, u32 ip)
+	{
+		return number == number_for(ip) || std::any_of(s_nets.begin(), s_nets.end(), [&](const Net& net)
+		{
+			return (ip & net.mask) == (net.address & net.mask) && number == number_for(net.everyone);
+		});
+	}
+
+	// Whether anything from there is listened to
+	bool is_heard(u32 ip)
+	{
+		return !is_outside(ip) ? s_lan : s_internet || s_named.contains(ip);
+	}
+
 	void greet(const End& end, u64 to = 0)
 	{
-		send_to(end, greeting(hello, s_number, static_cast<u32>(now()), to));
+		send_to(end, greeting(hello, number_for(end.ip), static_cast<u32>(now()), to));
 	}
 
 	void greet_peers()
@@ -422,8 +479,11 @@ namespace
 		{
 			// Two of the same are as good as impossible. The second then can't be reached by what the game says about itself
 			const auto taken = [&](u32 a) { return a == s_address || std::any_of(s_peers.begin(), s_peers.end(), [&](const auto& p) { return p.first != id && p.second.address == a; }); };
-			while (taken(address) || !is_console_net(address) || is_everyone(address))
+			if (!is_console_net(address))
 				address = 0x0a000001 + (address * 31 + 7) % 0xfffffd;
+			// There are fewer consoles than addresses, so this ends
+			while (taken(address) || is_everyone(address))
+				address = address >= 0x0afffffe ? 0x0a000001 : address + 1;
 			peer.address = address;
 			lan_log.notice("Another console: %s, at %s:%d, %d ms", text(peer.address), text(end.ip), end.port, delay);
 		}
@@ -475,6 +535,7 @@ namespace
 		if (!in.good)
 			return;
 		s_peers[id].streams = std::move(streams);
+		usz taken = 0;
 		for (u8 count = in.get<u8>(); in.good && count; count--)
 		{
 			const u64 other = in.get<u64>();
@@ -482,8 +543,10 @@ namespace
 			// On the same computer as the one that says so
 			if (is_loopback(at.ip))
 				at.ip = end.ip;
-			if (!in.good || other == s_id || !at.ip || !at.port || is_everyone(at.ip) || known_way(other, at))
+			// No more than a console says, and nowhere that wouldn't be listened to
+			if (!in.good || other == s_id || !at.ip || !at.port || is_everyone(at.ip) || known_way(other, at) || taken >= most_told || !is_heard(at.ip))
 				continue;
+			taken++;
 			if (s_told.size() < most_candidates && s_told.emplace(at, now()).second)
 				greet(at);
 		}
@@ -499,7 +562,7 @@ namespace
 	void received(const u8* what, usz size, const End& from)
 	{
 		Reader in{what, what + size};
-		if (!s_lan || !in.has(head_size) || std::memcmp(what, hello_mark, 4) != 0)
+		if (!s_lan || !in.has(head_size) || std::memcmp(what, hello_mark, 4) != 0 || !is_heard(from.ip))
 			return;
 		if (what[4] != version)
 		{
@@ -550,7 +613,7 @@ namespace
 		{
 			const u32 number = in.get<u32>(), time = in.get<u32>();
 			const u32 address = in.ip();
-			if (!in.good || number != s_number)
+			if (!in.good || !number_fits(number, from.ip))
 				return;
 			heard_from(id, address, from, std::min<u32>(static_cast<u32>(now()) - time, 60'000));
 			if (in.at != in.end && known_way(id, from))
@@ -642,7 +705,10 @@ namespace
 							break;
 						// The game waits for an answer from where it asked
 						const End end = end_of(from);
-						put_in(socket, socket.asked.port && end.port == socket.asked.port && end == name_server(socket.asked) ? socket.asked : end, true, room.data(), got);
+						const bool answer = socket.asked.port && end.port == socket.asked.port && end == name_server(socket.asked);
+						// Only from where the game could send to
+						if (answer || (is_outside(end.ip) ? s_internet : s_lan))
+							put_in(socket, answer ? socket.asked : end, true, room.data(), got);
 					}
 				}
 			}
@@ -808,7 +874,7 @@ namespace
 			std::erase_if(s_told, [&](const auto& each) { return time - each.second > 60'000; });
 			for (const auto& [end, since] : s_told)
 				greet(end);
-			const std::vector<u8> what = greeting(hello, s_number, static_cast<u32>(time), 0);
+			std::vector<std::pair<int, Net>> loud;
 
 			// What can take a while, without the lock
 			lock.unlock();
@@ -854,8 +920,7 @@ namespace
 				const u32 address = end_of(*reinterpret_cast<const sockaddr_in*>(each->ifa_addr)).ip, mask = end_of(*reinterpret_cast<const sockaddr_in*>(each->ifa_netmask)).ip;
 				if (each->ifa_flags & IFF_BROADCAST)
 				{
-					const int index = static_cast<int>(::if_nametoindex(each->ifa_name));
-					broadcast(index, mask >= 0xfffffffe ? 0xffffffff : address | ~mask, what);
+					loud.push_back({static_cast<int>(::if_nametoindex(each->ifa_name)), {address, mask, mask >= 0xfffffffe ? 0xffffffff : address | ~mask}});
 					continue;
 				}
 				quiet.insert(each->ifa_name);
@@ -879,6 +944,15 @@ namespace
 			}
 			lock.lock();
 			s_own = std::move(own);
+			s_named.clear();
+			for (const End& end : named)
+				s_named.insert(end.ip);
+			s_nets.clear();
+			for (const auto& [index, net] : loud)
+			{
+				s_nets.push_back(net);
+				broadcast(index, net.everyone, greeting(hello, number_for(net.everyone), static_cast<u32>(time), 0));
+			}
 
 			for (int i = 0; i < copies; i++)
 				greet({INADDR_LOOPBACK, static_cast<u16>(first_port + i)});
@@ -937,7 +1011,8 @@ namespace
 		if (s_lan)
 			lan_log.notice("Port %d (UDP) is open", ntohs(at.sin_port));
 		std::random_device random;
-		s_number = random();
+		for (u8& byte : s_secret)
+			byte = static_cast<u8>(random());
 		s_look_now = true;
 		std::thread(receive_loop).detach();
 		if (s_lan)
@@ -1151,7 +1226,7 @@ int lan::listen(int fd, int backlog)
 	Socket& own = s_sockets[fd];
 	if (own.datagram)
 		return failed(EOPNOTSUPP);
-	if (!own.listening)
+	if (!own.bound)
 	{
 		if (!own.port)
 			own.port = any_port(false);
@@ -1168,6 +1243,7 @@ int lan::listen(int fd, int backlog)
 			if (::bind(fd, reinterpret_cast<const sockaddr*>(&at), sizeof(at)) != 0)
 				return -1;
 		}
+		own.bound = true;
 	}
 	if (const int result = ::listen(fd, backlog); result != 0)
 		return result;
@@ -1193,8 +1269,16 @@ int lan::accept(int fd, sockaddr_storage& from)
 		End end = end_of(address);
 		Socket socket;
 		socket.other = true;
-		u8 opening[opening_size];
-		if (::recv(result, opening, 4, MSG_PEEK | MSG_DONTWAIT) == 4 && std::memcmp(opening, stream_mark, 4) == 0)
+		u8 opening[opening_size]{};
+		const ssize_t first = ::recv(result, opening, 4, MSG_PEEK | MSG_DONTWAIT);
+		if (first > 0 && first < 4 && std::memcmp(opening, stream_mark, first) == 0)
+		{
+			// The beginning of a console's, which would reach the game as a stranger's
+			lan_log.notice("A connection from %s:%d has only begun to say who it is", text(end.ip), end.port);
+			::close(result);
+			continue;
+		}
+		if (first == 4 && std::memcmp(opening, stream_mark, 4) == 0)
 		{
 			Reader in{opening + 4, opening + sizeof(opening)};
 			const bool whole = ::recv(result, opening, sizeof(opening), MSG_DONTWAIT) == static_cast<ssize_t>(sizeof(opening));
@@ -1211,6 +1295,12 @@ int lan::accept(int fd, sockaddr_storage& from)
 			}
 			socket.other = id != s_id;
 			end = {id != s_id ? peer->second.typed ? peer->second.typed : peer->second.address : loopback ? u32{INADDR_LOOPBACK} : s_address, from_port};
+		}
+		else if (!(is_outside(end.ip) ? s_internet : s_lan))
+		{
+			lan_log.notice("A connection from %s:%d is from a network that the game doesn't use", text(end.ip), end.port);
+			::close(result);
+			continue;
 		}
 		socket.port = port;
 		socket.to = end;
@@ -1283,6 +1373,12 @@ int lan::connect(int fd, const sockaddr_in& wanted)
 		}
 		else if (end.port == 53)
 			to = name_server(end);
+		else if (s_own.contains(end.ip))
+		{
+			// Other programs on this computer aren't the game's to talk to, by this address no more than by 127.0.0.1
+			lan_log.notice("%s is this computer", text(end.ip));
+			return failed(ECONNREFUSED);
+		}
 		else if (!(is_outside(end.ip) ? s_internet : s_lan))
 		{
 			lan_log.notice("%s is on a network that the game doesn't use", text(end.ip));
@@ -1394,6 +1490,9 @@ ssize_t lan::sendto(int fd, const void* data, usz size, int, const sockaddr_in& 
 	const bool outside = is_outside(end.ip);
 	if (end.port != 53 && !(outside ? s_internet : s_lan))
 		return failed(EHOSTUNREACH);
+	// As for a stream: lost, as on any network
+	if (end.port != 53 && s_own.contains(end.ip))
+		return size;
 	if (own.direct < 0)
 	{
 		own.direct = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
