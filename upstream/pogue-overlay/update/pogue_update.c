@@ -396,17 +396,26 @@ static bool unpack(const Work *w, const char *archive, const char *new, const ch
     return true;
 }
 
-/* Whether a link in a folder `depth` below the release's leads out of that. */
-static bool leads_out(const char *link, int depth)
+/* Whether a link in the folder `from`, `depth` below the release's, leads out of that, or may: its way there is counted as it is
+ * written, which another link on that way would make wrong. Only its end may be one. */
+static bool leads_out(const char *from, const char *link, int depth)
 {
-    if (*link == '/') return true;
+    char at[PATH_MAX];
+    if (*link == '/' || !put(at, sizeof at, "%s", from)) return true;
     while (*link) {
-        size_t length = strcspn(link, "/");
-        if (length == 2 && !memcmp(link, "..", 2)) depth--;
-        else if (length && !(length == 1 && *link == '.')) depth++;
-        if (depth < 0) return true;
-        link += length;
-        link += strspn(link, "/");
+        size_t length = strcspn(link, "/"), here = strlen(at);
+        const char *rest = link + length + strspn(link + length, "/");
+        if (length == 2 && !memcmp(link, "..", 2)) {
+            if (--depth < 0) return true;
+            *strrchr(at, '/') = 0;
+        } else if (!(length == 1 && *link == '.')) {
+            struct stat s;
+            depth++;
+            if (here + 1 + length >= sizeof at) return true;
+            snprintf(at + here, sizeof at - here, "/%.*s", (int)length, link);
+            if (*rest && !lstat(at, &s) && S_ISLNK(s.st_mode)) return true;
+        }
+        link = rest;
     }
     return false;
 }
@@ -445,7 +454,8 @@ static bool is_plain(Walk *w, const char *inside, const struct stat *s, int dept
     ssize_t length = put(path, sizeof path, "%s/%s", w->top, inside) ? readlink(path, link, sizeof link - 1) : -1;
     if (length < 0) return false;
     link[length] = 0;
-    return !leads_out(link, depth);
+    *strrchr(path, '/') = 0;
+    return !leads_out(path, link, depth);
 }
 
 /* Of the folder that is there: from a release. Either the new one has it too, or it is of an older one: all that is in a release
