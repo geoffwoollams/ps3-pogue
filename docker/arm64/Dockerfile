@@ -1,10 +1,8 @@
 # What docker/Dockerfile has (its image is ps3-pogue-build), and the libraries of an ARM64 Ubuntu 22.04 beside its own:
 # clang there builds for either. LLVM's can't be installed beside its own, so it is only unpacked, in /opt/arm64.
+# The packages are those of the same day, and the files have their checksums in that image.
 FROM ps3-pogue-build
-RUN sed -i 's/^deb http/deb [arch=amd64] http/' /etc/apt/sources.list \
- && for s in jammy jammy-updates jammy-security; do \
-        echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports $s main universe"; done > /etc/apt/sources.list.d/arm64.list \
- && dpkg --add-architecture arm64 \
+RUN dpkg --add-architecture arm64 \
  && apt-get update && apt-get install -y --no-install-recommends \
     libstdc++-14-dev:arm64 libc6-dev:arm64 \
     libx11-dev:arm64 libx11-xcb-dev:arm64 libxcb1-dev:arm64 libxext-dev:arm64 libxrandr-dev:arm64 libxinerama-dev:arm64 \
@@ -13,14 +11,14 @@ RUN sed -i 's/^deb http/deb [arch=amd64] http/' /etc/apt/sources.list \
     libasound2-dev:arm64 libpulse-dev:arm64 libpipewire-0.3-dev:arm64 libudev-dev:arm64 libdbus-1-dev:arm64 \
     libvulkan-dev:arm64 libglew-dev:arm64 libglu1-mesa-dev:arm64 zlib1g-dev:arm64 libzstd-dev:arm64 \
     libtinfo-dev:arm64 libxml2-dev:arm64 libffi-dev:arm64 libz3-dev:arm64 \
- && cd /tmp && apt-get download llvm-22-dev:arm64 libllvm22:arm64 && for each in *_arm64.deb; do dpkg -x "$each" /opt/arm64; done && rm ./*_arm64.deb \
+ && cd /tmp && for each in $(awk '/_arm64\.deb$/ { print $2 }' /tmp/sums); do \
+        get "https://apt.llvm.org/jammy/pool/main/l/llvm-toolchain-22/$each" && dpkg -x "$each" /opt/arm64 && rm "$each"; done \
  && ln -s /usr/lib/llvm-22/bin /opt/arm64/usr/lib/llvm-22/bin \
  && rm -rf /var/lib/apt/lists/*
 COPY toolchain.cmake /opt/arm64/toolchain.cmake
 # SDL linked in, as for x86_64
 RUN set -e; mkdir /tmp/d; cd /tmp/d \
- && curl -fsSL --retry 5 -o sdl.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz \
- && sha256sum -c /tmp/sums && tar xf sdl.tar.gz \
+ && get https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz && tar xf SDL3-3.4.22.tar.gz \
  && w=SDL3-3.4.22/src/video/wayland/SDL_waylandevents.c && [ "$(grep -c '^    if (seat->data_device->selection_offer) {$' $w)" = 1 ] \
  && sed -i 's|^    if (seat->data_device->selection_offer) {$|    if (seat->data_device \&\& seat->data_device->selection_offer) { // ps3-pogue: not every desktop has a clipboard|' $w \
  && cmake -G Ninja -S SDL3-3.4.22 -B b -DCMAKE_TOOLCHAIN_FILE=/opt/arm64/toolchain.cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/arm64/usr \
