@@ -23,6 +23,8 @@ struct WindowHandler
 	// Whether it is from a device this copy listens to. Nobody sees the others, the menu neither
 	virtual bool takes(const SDL_Event& event) = 0;
 	virtual void game_event(const SDL_Event& event) = 0;
+	// After the events that came together
+	virtual void events_done() = 0;
 	virtual void focus_lost() = 0;
 	virtual void menu(bool open) = 0;
 	virtual void screenshot() = 0;

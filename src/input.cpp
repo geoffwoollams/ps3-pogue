@@ -312,10 +312,16 @@ bool Input::takes(const SDL_Event& e)
 		const SDL_JoystickID which = e.gdevice.which;
 		if (e.type == SDL_EVENT_GAMEPAD_ADDED)
 			m_names.add(which, m_only);
-		const std::string id = m_names.of(which);
+		// (a controller with motion sensors sends hundreds of these a second)
+		bool ours = true;
+		if (m_only)
+		{
+			const std::string id = m_names.of(which);
+			ours = !id.empty() && player_of(id);
+		}
 		if (e.type == SDL_EVENT_GAMEPAD_REMOVED)
 			m_names.remove(which);
-		return !m_only || (!id.empty() && player_of(id));
+		return ours;
 	}
 	const bool typed = (e.type >= SDL_EVENT_KEY_DOWN && e.type < SDL_EVENT_JOYSTICK_AXIS_MOTION) || (e.type >= SDL_EVENT_FINGER_DOWN && e.type < SDL_EVENT_CLIPBOARD_UPDATE) ||
 		(e.type >= SDL_EVENT_PEN_PROXIMITY_IN && e.type <= SDL_EVENT_PEN_AXIS);
@@ -384,8 +390,10 @@ void Input::event(const SDL_Event& e)
 			auto& values = e.gsensor.sensor == SDL_SENSOR_GYRO ? pad->gyro : pad->accel;
 			if (e.gsensor.sensor == SDL_SENSOR_GYRO || e.gsensor.sensor == SDL_SENSOR_ACCEL)
 				std::copy_n(e.gsensor.data, 3, values.begin());
+			// Hundreds a second: the game gets them together, with turned()
+			m_changed = true;
 		}
-		break;
+		return;
 	case SDL_EVENT_KEY_DOWN:
 	case SDL_EVENT_KEY_UP:
 		m_keys[e.key.scancode] = e.key.down;
@@ -424,8 +432,15 @@ void Input::look_again()
 	publish();
 }
 
+void Input::turned()
+{
+	if (m_changed)
+		publish();
+}
+
 void Input::publish()
 {
+	m_changed = false;
 	std::array<PlayerState, players> state;
 	std::array<std::array<f32, 4>, players> sticks{};
 	std::array<std::vector<SDL_Gamepad*>, players> gamepads;

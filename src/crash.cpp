@@ -11,6 +11,7 @@
 #include <execinfo.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <ucontext.h>
 #include <unistd.h>
 
@@ -24,7 +25,7 @@ namespace
 	// Set before any signal is handled, as a handler can't make them
 	char s_tty[4096];
 	int s_log_file = -1; // RPCS3's own, for appending
-	std::atomic<bool> s_told;
+	std::atomic<bool> s_told, s_failing;
 	char s_buffer[s_most + 1];
 
 	// Reads the end of TTY.log into s_buffer: safe in a signal handler
@@ -78,9 +79,18 @@ namespace
 
 	[[noreturn]] void crashed(int number, siginfo_t* info, void* context)
 	{
-		static std::atomic<bool> again;
-		if (again.exchange(true))
-			::_exit(1);
+		// One tells. Another thread that crashes meanwhile waits for it, and so loses nothing of what the first has to say
+		static std::atomic<int> first;
+		int nobody = 0;
+		if (const int self = static_cast<int>(::syscall(SYS_gettid)); !first.compare_exchange_strong(nobody, self))
+		{
+			if (nobody == self)
+				::_exit(1);
+			while (true)
+				::pause();
+		}
+		// Whatever this waits for, such as a lock that the crash left held
+		crash::deadline(5);
 
 		// What other threads logged just before gets written first
 		const timespec moment{0, 200'000'000};
@@ -129,6 +139,17 @@ void crash::prepare(const std::string& folder)
 			s_log_file = file;
 			return;
 		}
+}
+
+void crash::deadline(unsigned seconds)
+{
+	s_failing = true;
+	::alarm(seconds);
+}
+
+bool crash::is_failing()
+{
+	return s_failing;
 }
 
 void crash::tell_game_output()

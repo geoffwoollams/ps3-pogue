@@ -104,6 +104,8 @@ void fail(std::string_view code, std::string_view message)
 		::sleep(5);
 		::_exit(1);
 	}
+	// RPCS3 calls this where it crashed, too: a lock that was held there would be waited for without an end
+	crash::deadline(10);
 	say("{\"error\": {\"code\": " + in_quotes(code) + ", \"message\": " + in_quotes(message) + "}}\n");
 	if (s_log)
 	{

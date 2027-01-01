@@ -1486,7 +1486,7 @@ index 6bc0332..bb03f51 100644
  
  #ifdef _WIN32
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
-index 7aaa54d..b811e6e 100644
+index 7aaa54d..aeb3964 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 @@ -289,7 +289,7 @@ bool _sys_rsx_send_event(rsx::context* ctx, u64 data1, u64 event_flags, u64 data
@@ -1498,16 +1498,28 @@ index 7aaa54d..b811e6e 100644
  {
  	const auto& driverInfo = *vm::_ptr<RsxDriverInfo>(ctx->fw.driver_info);
  	const u32 rsx_queue_id = driverInfo.handler_queue;
-@@ -344,7 +344,7 @@ void _sys_rsx_drain_event_queue(rsx::context* ctx, u64 event_flags = umax, u64 w
+@@ -344,7 +344,19 @@ void _sys_rsx_drain_event_queue(rsx::context* ctx, u64 event_flags = umax, u64 w
  		const auto elapsed_ms = (get_system_time() - start_ts) / 1000ull;
  		if (elapsed_ms > wait_timeout_ms)
  		{
 -			sys_rsx.error("RSX queue appears to be stuck. We have been waiting for %llums already. Aborting wait...", elapsed_ms);
-+			(quiet ? sys_rsx.trace : sys_rsx.error)("RSX queue appears to be stuck. We have been waiting for %llums already. Aborting wait...", elapsed_ms);
++			if (quiet)
++			{
++				// Said now and then: each of these is time in which nothing was drawn
++				static atomic_t<u32> times = 0;
++				if (const u32 count = ++times; (count & (count - 1)) == 0)
++				{
++					sys_rsx.warning("The game's handler wasn't done after %llums, for the %uth time.", elapsed_ms, count);
++				}
++			}
++			else
++			{
++				sys_rsx.error("RSX queue appears to be stuck. We have been waiting for %llums already. Aborting wait...", elapsed_ms);
++			}
  			break;
  		}
  	}
-@@ -1256,7 +1256,13 @@ error_code sys_rsx_context_attribute(u32 context_id, u32 package_id, u64 a3, u64
+@@ -1256,7 +1268,13 @@ error_code sys_rsx_context_attribute(u32 context_id, u32 package_id, u64 a3, u64
  			driverInfo.userCmdParam = intr_cause;
  		}
  

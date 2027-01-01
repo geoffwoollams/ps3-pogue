@@ -42,7 +42,7 @@ namespace
 
 	[[noreturn]] void on_alarm(int)
 	{
-		::_exit(0);
+		::_exit(crash::is_failing() ? 1 : 0);
 	}
 
 	std::string safe_name(std::string name)
@@ -157,6 +157,7 @@ namespace
 				return;
 			m_quitting = SDL_GetTicks();
 			pogue_log.notice("Ending the game");
+			keep_volume();
 			pogue_overlay_close(window::overlay());
 			watch::end();
 			if (Emu.IsStopped())
@@ -177,8 +178,16 @@ namespace
 			g_cfg.audio.volume.set(percent);
 			if (m_options.settings.contains("volume"))
 				return;
-			if (fs::pending_file file(data_folder() + "/volume"); file.file && file.file.write(std::to_string(percent)))
-				file.commit();
+			// Kept once it has stood for a moment: every step of the slider comes here, and the disk is slow
+			m_volume = percent;
+			m_volume_at = SDL_GetTicks();
+		}
+
+		void keep_volume()
+		{
+			if (const int percent = std::exchange(m_volume, -1); percent >= 0)
+				if (fs::pending_file file(data_folder() + "/volume"); file.file && file.file.write(std::to_string(percent)))
+					file.commit();
 		}
 
 		bool takes(const SDL_Event& event) override
@@ -194,6 +203,11 @@ namespace
 		void game_event(const SDL_Event& event) override
 		{
 			m_input.event(event);
+		}
+
+		void events_done() override
+		{
+			m_input.turned();
 		}
 
 		void menu(bool open) override
@@ -358,8 +372,11 @@ namespace
 				script::turn(Emu.IsRunning() && draws && !is_loading());
 				if (std::exchange(s_asked_to_end, 0))
 					quit();
-				window::turn(4);
+				// Often only while something moves that the player sees, or a test counts the time: what happens wakes it anyway
+				window::turn(window::menu_open() || script::active() ? 4 : 16);
 				follow_pause();
+				if (m_volume >= 0 && SDL_GetTicks() - m_volume_at >= 500)
+					keep_volume();
 				// RPCS3 leaves the picture standing for a debugger. Nobody can go on from there.
 				if (!m_quitting && Emu.GetStatus(false) == system_state::frozen)
 					fail("game-crashed", "the game itself crashed in the emulator");
@@ -372,6 +389,8 @@ namespace
 		u64 m_quitting = 0;
 		bool m_drew = false, m_menu = false;
 		bool m_want_paused = false, m_paused = false;
+		int m_volume = -1; // not kept yet
+		u64 m_volume_at = 0;
 		f64 m_report_time = 0, m_report_cpu = 0;
 		u64 m_report_shown = 0, m_report_drawn = 0;
 	};

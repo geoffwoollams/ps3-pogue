@@ -96,7 +96,8 @@ namespace
 	int on_x_error(Display*, XErrorEvent* event)
 	{
 		static std::atomic<int> told = 0;
-		if (event->resourceid == s_x_window)
+		// Only these say that it is gone: others name it too, such as BadMatch while its owner is hidden
+		if (event->resourceid == s_x_window && (event->error_code == BadWindow || event->error_code == BadDrawable))
 			window_gone();
 		else if (!s_window_gone && told < 5 && told++ < 5)
 			pogue_log.warning("X11 error %d, request %d.%d, about 0x%x", event->error_code, event->request_code, event->minor_code, event->resourceid);
@@ -453,11 +454,25 @@ namespace window
 		s_turned = SDL_GetTicks();
 		std::unique_lock events(s_events_mutex);
 		SDL_Event event;
-		if (wait > 0 ? SDL_WaitEventTimeout(&event, wait) : SDL_PollEvent(&event))
+		// A controller's motion sensors say something hundreds of times a second. That is given on at once, and isn't a reason
+		// for the rest of a turn
+		for (const u64 until = s_turned + std::max(wait, 0); true;)
 		{
-			do
-				one_event(event);
-			while (SDL_PollEvent(&event));
+			const u64 time = SDL_GetTicks();
+			bool more = false;
+			if (wait > 0 && time < until ? SDL_WaitEventTimeout(&event, static_cast<Sint32>(until - time)) : SDL_PollEvent(&event))
+			{
+				do
+				{
+					more |= event.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE;
+					one_event(event);
+				} while (SDL_PollEvent(&event));
+				s_handler->events_done();
+			}
+			else
+				break;
+			if (more || wait <= 0 || SDL_GetTicks() >= until)
+				break;
 		}
 		pogue_overlay_sdl3_update(s_helper);
 		events.unlock();

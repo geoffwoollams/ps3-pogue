@@ -78,6 +78,8 @@ public:
 	// The menu has the input now: everything is let go of
 	void release();
 	void focus_lost();
+	// After the events of one turn: the game gets what wasn't given on at once
+	void turned();
 	// Reads the sticks again, which may have been moved meanwhile
 	void look_again();
 	bool any_controller() const { return !m_pads.empty(); }
@@ -102,7 +104,7 @@ private:
 	std::map<std::string, u32> m_players;
 	std::map<SDL_Scancode, bool> m_keys;
 	Names m_names;
-	bool m_motion = true, m_only = false, m_background = false;
+	bool m_motion = true, m_only = false, m_background = false, m_changed = false;
 };
 
 // Ids and names of the controllers plugged in

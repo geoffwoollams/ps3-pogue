@@ -24,4 +24,7 @@ namespace crash
 	void tell_game_output();
 	// SIGABRT, SIGBUS and SIGFPE are told in the log. SIGSEGV and SIGILL stay RPCS3's
 	void handle_signals();
+	// The program ends badly, and in this many seconds at the latest, whatever it still waits for. Safe in a signal handler
+	void deadline(unsigned seconds);
+	bool is_failing();
 }

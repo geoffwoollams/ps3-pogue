@@ -179,7 +179,9 @@ namespace
 
 void show_layers(const PogueOverlayLayer* layers, int count)
 {
-	std::lock_guard lock(s_layers_mutex);
+	// Only this thread writes the layers, so it may read them without the lock. The colours are worked out before the lock is
+	// taken: the thread that draws the game waits for nothing but the copy
+	static std::vector<u8> colours;
 	std::array<bool, POGUE_OVERLAY_LAYER_COUNT> shown{};
 	for (int i = 0; i < count; i++)
 	{
@@ -188,45 +190,59 @@ void show_layers(const PogueOverlayLayer* layers, int count)
 			continue;
 		Layer& to = s_layers[from.id];
 		shown[from.id] = true;
-		if (!to.shown || to.x != from.x || to.y != from.y || to.width != from.width || to.height != from.height || to.opacity != from.opacity)
-			s_changed = true;
+		const bool moved = !to.shown || to.x != from.x || to.y != from.y || to.width != from.width || to.height != from.height || to.opacity != from.opacity;
+		const bool fresh = to.generation != from.generation || to.pixel_width != from.pixel_width || to.pixel_height != from.pixel_height;
+
+		s32 left = from.changed_x, top = from.changed_y, right = left + from.changed_width, bottom = top + from.changed_height;
+		if (fresh)
+		{
+			left = top = 0;
+			right = from.pixel_width;
+			bottom = from.pixel_height;
+		}
+		const bool drawn = left < right && top < bottom;
+		const usz row = drawn ? usz{4} * (right - left) : 0;
+		if (drawn)
+		{
+			// RPCS3 blends colours that aren't multiplied by their opacity yet
+			colours.resize(row * (bottom - top));
+			u8* out = colours.data();
+			for (s32 y = top; y < bottom; y++)
+			{
+				const u32* in = from.pixels + usz{0} + s64{y} * from.pixel_width + left;
+				for (s32 x = left; x < right; x++, in++, out += 4)
+				{
+					const u32 a = *in >> 24;
+					const auto part = [&](int shift) { return static_cast<u8>(a ? std::min<u32>(((*in >> shift & 255) * 255 + a / 2) / a, 255) : 0); };
+					out[0] = part(16);
+					out[1] = part(8);
+					out[2] = part(0);
+					out[3] = static_cast<u8>(a);
+				}
+			}
+		}
+
+		std::lock_guard lock(s_layers_mutex);
+		s_changed |= moved || drawn;
 		to.x = from.x;
 		to.y = from.y;
 		to.width = from.width;
 		to.height = from.height;
 		to.opacity = from.opacity;
-
-		s32 left = from.changed_x, top = from.changed_y, right = left + from.changed_width, bottom = top + from.changed_height;
-		if (to.generation != from.generation || to.pixel_width != from.pixel_width || to.pixel_height != from.pixel_height)
+		if (fresh)
 		{
 			to.generation = from.generation;
 			to.pixel_width = from.pixel_width;
 			to.pixel_height = from.pixel_height;
-			to.bytes.assign(usz{4} * from.pixel_width * from.pixel_height, 0);
-			left = top = 0;
-			right = from.pixel_width;
-			bottom = from.pixel_height;
+			to.bytes.resize(usz{4} * from.pixel_width * from.pixel_height);
 		}
-		if (left >= right || top >= bottom)
+		if (!drawn)
 			continue;
-		// RPCS3 blends colours that aren't multiplied by their opacity yet
 		for (s32 y = top; y < bottom; y++)
-		{
-			const u32* in = from.pixels + usz{0} + s64{y} * from.pixel_width + left;
-			u8* out = to.bytes.data() + (s64{y} * from.pixel_width + left) * 4;
-			for (s32 x = left; x < right; x++, in++, out += 4)
-			{
-				const u32 a = *in >> 24;
-				const auto part = [&](int shift) { return static_cast<u8>(a ? std::min<u32>(((*in >> shift & 255) * 255 + a / 2) / a, 255) : 0); };
-				out[0] = part(16);
-				out[1] = part(8);
-				out[2] = part(0);
-				out[3] = static_cast<u8>(a);
-			}
-		}
+			std::memcpy(to.bytes.data() + (s64{y} * from.pixel_width + left) * 4, colours.data() + row * (y - top), row);
 		to.change++;
-		s_changed = true;
 	}
+	std::lock_guard lock(s_layers_mutex);
 	for (usz i = 0; i < shown.size(); i++)
 	{
 		s_changed |= s_layers[i].shown != shown[i];

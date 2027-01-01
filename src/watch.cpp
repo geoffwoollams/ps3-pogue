@@ -142,7 +142,12 @@ namespace
 			const u64 changed_at = s_changed_at;
 			const bool writes = changed_at && (time < changed_at + for_files || (time < changed_at + for_file && time < written_at + for_files));
 			if (time - start >= at_most || (stopping_at && time - std::max(stopping_at, worked_at) >= for_core && !writes))
+			{
+				// With what the log still has to say, if that doesn't hang too
+				::alarm(2);
+				logs::listener::sync_all();
 				::_exit(0);
+			}
 			if (stopping_at)
 				continue;
 			if (const system_state state = Emu.GetStatus(false); state == system_state::stopping || state == system_state::stopped)
@@ -158,7 +163,8 @@ namespace
 				// Only that thread could end the game
 				pogue_log.error("The game doesn't end by itself: the main thread is stuck");
 				crash::tell_game_output();
-				::usleep(100'000); // for the log
+				::alarm(2);
+				logs::listener::sync_all();
 				::_exit(0);
 			}
 		}
