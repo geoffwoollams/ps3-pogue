@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "watch.h"
+#include "crash.h"
 #include "host.h"
 #include "window.h"
 
@@ -156,6 +157,7 @@ namespace
 			{
 				// Only that thread could end the game
 				pogue_log.error("The game doesn't end by itself: the main thread is stuck");
+				crash::tell_game_output();
 				::usleep(100'000); // for the log
 				::_exit(0);
 			}

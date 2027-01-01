@@ -204,13 +204,17 @@ same "$(applied)" "description='Better Picture' description='Speed' " "the patch
 log patched "key='Shape', value=2.25"; log patched "key='Times', value=0x2=2"
 log patched 'can.t have Times=99'; log patched 'can.t have None=1'; log patched 'There is no patch "Gone"'; log patched '"Other Picture" is left out'
 DATA=$work/patched/data play unpatched "$disc" 0 <<< "60 quit"; same "$(applied)" "" "the patches applied without --patch"
+grep -q "PAT: Applied patch" "$work/patched/data/log.old.txt" && ok || bad "the log before isn't kept"
 echo "Version: 1.2" > "$work/patched/data/patches/patch.yml"
 DATA=$work/patched/data play listless "$disc" 0 --patch "Better Picture" <<< "60 quit"; same "$(applied)" "" "the patches applied without a list"
 part one; } > "$work/one.log" 2>&1 &
 { passed=0 failed=0
 [ -d "$files/images" ] && { play image "$files/images/key" 0 <<< "60 shot @1.png
 240 quit"; drawn "$work/image/1.png" "an encrypted image's picture"; }
-play crash "$disc" 1 <<< "60 crash"; code crash crashed
+play crash "$disc" 1 <<< "60 file append cache/rpcs3/TTY.log last-words
++6 crash"; code crash crashed
+log crash "signal 6 (SIGABRT)"; log crash "the game's own output (end of TTY.log)"; log crash "^last-words"
+c++ -std=c++17 tests/tail.cpp -o "$work/tail" && "$work/tail" > /dev/null && ok || bad "the end of the game's output"
 # the window's first event read by another thread before libdecor looks for it
 if cc -shared -fPIC tests/late.c -o "$work/late.so" -ldl; then
     PRELOAD=$work/late.so play late "$disc" 0 <<< "60 quit"; [ -s "$work/late/late" ] && ok || bad "nothing was late"

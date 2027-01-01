@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "core/lan.h"
+#include "crash.h"
 #include "games.h"
 #include "host.h"
 #include "patches.h"
@@ -44,14 +45,6 @@ namespace
 		::_exit(0);
 	}
 
-	[[noreturn]] void on_abort(int)
-	{
-		// Nothing else is safe here
-		constexpr std::string_view text = "{\"error\": {\"code\": \"crashed\", \"message\": \"the emulator crashed\"}}\n";
-		if (::write(out_file(), text.data(), text.size())) {}
-		::_exit(1);
-	}
-
 	std::string safe_name(std::string name)
 	{
 		for (char& c : name)
@@ -91,7 +84,7 @@ namespace
 			for (const std::string& line : patches)
 				pogue_log.notice("%s", line);
 			watch::start();
-			std::signal(SIGABRT, on_abort);
+			crash::handle_signals();
 			std::signal(SIGALRM, on_alarm);
 			std::signal(SIGTERM, on_end_signal);
 			std::signal(SIGINT, on_end_signal);

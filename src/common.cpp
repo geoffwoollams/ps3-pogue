@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.h"
+#include "crash.h"
 #include "core/lan.h"
 
 #include "Emu/Cell/timers.hpp"
@@ -107,6 +108,7 @@ void fail(std::string_view code, std::string_view message)
 	if (s_log)
 	{
 		pogue_log.error("%s: %s", code, message);
+		crash::tell_game_output();
 	}
 	leave(1);
 }
@@ -251,7 +253,10 @@ void open_data()
 	ensure(thread_ctrl::is_main());
 	static_cast<void>(named_thread("", [](int) {}));
 
+	// The log of the run before stays beside this one
+	::rename((folder + "/log.txt").c_str(), (folder + "/log.old.txt").c_str());
 	s_log = logs::make_file_listener(folder + "/log.txt", 64 * 1024 * 1024);
+	crash::prepare(folder);
 	// RPCS3 writes a compressed copy, which nobody may read until it is finished: not wanted
 	fs::remove_file(folder + "/log.txt.gz");
 	logs::stored_message version{pogue_log.always()}, system{pogue_log.always()};
