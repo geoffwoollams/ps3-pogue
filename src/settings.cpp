@@ -275,7 +275,6 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 	put(*config, "Miscellaneous/Show mouse and keyboard toggle hint", "false");
 	put(*config, "Miscellaneous/Pause emulation on RPCS3 focus loss", "false");
 	put(*config, "Input/Output/Mouse", "Null");
-	put(*config, "Miscellaneous/GDB Server", ""); // a door into the console for anyone on this computer
 	put(*config, "Audio/Music Handler", "Null");
 	put(*config, "Video/Record With Overlays", "false");
 	put(*config, "Video/Performance Overlay/Detail level", "Minimal");
@@ -365,6 +364,10 @@ std::string core_settings(const Options& options, const std::vector<Card>& cards
 			fail("bad-setting", "core." + name + " can't be " + value + list);
 		}
 	}
+
+	// Whatever was asked for: no door into the console for anyone on this computer, and no way out of its folders for the game
+	put(*config, "Miscellaneous/GDB Server", "");
+	put(*config, "VFS/Enable /host_root/", "false");
 
 	// Only what lan.cpp lets through, whatever was asked for
 	put(*config, "Net/Internet enabled", setting(options, "lan_play") == "on" || setting(options, "internet") == "on" ? "Connected" : "Disconnected");

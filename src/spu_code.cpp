@@ -234,7 +234,7 @@ namespace
 	void tidy(const std::string& path)
 	{
 		const std::string temp = path + ".new";
-		const int to = ::open(temp.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+		const int to = ::open(temp.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
 		if (to < 0)
 			return;
 
@@ -349,7 +349,7 @@ void spu_code::open(const std::string& path)
 	for (int i = 0; i < 5; i++)
 	{
 		close();
-		file = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+		file = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 		if (file < 0)
 		{
 			code_log.error("%s can't be opened (%s)", path, std::strerror(errno));

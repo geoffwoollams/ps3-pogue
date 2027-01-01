@@ -94,6 +94,16 @@ namespace
 					return;
 				}
 				tar_object files(parts[2]);
+				// Names go through the console's folders, and one of them is the whole disk while no game runs
+				for (const std::string& file : files.get_filenames())
+				{
+					const std::vector<std::string> steps = fmt::split(file, {"/"});
+					if (!file.starts_with("dev_flash/") || std::find(steps.begin(), steps.end(), "..") != steps.end())
+					{
+						problem = "a package has a file that isn't the firmware's";
+						return;
+					}
+				}
 				if (!files.extract())
 				{
 					problem = "a package can't be written";

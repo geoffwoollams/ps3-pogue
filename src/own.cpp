@@ -46,7 +46,15 @@ namespace
 		return std::filesystem::path(to[0] == '/' ? to : link.substr(0, link.rfind('/') + 1) + to).lexically_normal().string();
 	}
 
-	// Each data folder has a console-id
+	// Each data folder has a console-id once a game was started with it, and before that the lock and the console's folder
+	bool is_data_folder(const std::string& path)
+	{
+		struct stat about;
+		if (::stat((path + "/console-id").c_str(), &about) == 0)
+			return true;
+		return ::stat((path + "/lock").c_str(), &about) == 0 && S_ISREG(about.st_mode) && ::stat((path + "/rpcs3").c_str(), &about) == 0 && S_ISDIR(about.st_mode);
+	}
+
 	bool is_in_another(std::string path, const std::string& ours)
 	{
 		if (path.empty() || is_in(path, ours))
@@ -54,8 +62,7 @@ namespace
 		for (usz end; (end = path.rfind('/')) != umax && end > 0;)
 		{
 			path.resize(end);
-			struct stat about;
-			if (::stat((path + "/console-id").c_str(), &about) == 0 && real(path) != ours)
+			if (is_data_folder(path) && real(path) != ours)
 				return true;
 		}
 		return false;
@@ -117,6 +124,9 @@ namespace
 			::futimens(to, times);
 			good = ::fchmod(to, (about.st_mode & 0777) | 0600) == 0;
 		}
+		// On the disk before it takes the link's place, or a power cut could leave less than there was
+		if (good && contents && ::fsync(to) != 0)
+			good = false;
 		int problem = errno;
 		::close(from);
 		if (to >= 0 && ::close(to) != 0 && good)

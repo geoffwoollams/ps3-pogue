@@ -106,14 +106,14 @@ def launch(path, settings):
     if not version():
         fail("no-firmware", "the PlayStation 3 firmware isn't installed")
     file = lock()
-    command = [rpcs3(), "--no-gui"]
-    if settings:
-        lines = {}
-        for section, name, value in settings:
-            lines.setdefault(section, []).append(f"  {name}: {value}\n")
-        config = DATA / "config.yml"
-        config.write_text("".join(f"{section}:\n" + "".join(l) for section, l in lines.items()))
-        command += ["--config", str(config)]
+    # Always: RPCS3 would let any program on this computer into the console
+    lines = {}
+    for section, name, value in list(settings) + [("Miscellaneous", "GDB Server", '""')]:
+        lines.setdefault(section, {})[name] = value
+    config = DATA / "config.yml"
+    config.write_text("".join(f"{section}:\n" + "".join(f"  {name}: {value}\n" for name, value in l.items())
+                              for section, l in lines.items()))
+    command = [rpcs3(), "--no-gui", "--config", str(config)]
     game = subprocess.Popen(command + [found[0]["path"]], env=environment(), stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
