@@ -11,6 +11,9 @@ tag=$1 out=dist/$1
 [ -x upstream/pogue-overlay/update/release_deltas.py ] || { echo "upstream/pogue-overlay is too old: it has no update/release_deltas.py" >&2; exit 1; }
 upstream/pogue-overlay/update/release_deltas.py --check || exit 1
 scripts/build.sh $arches
+# for resolving crash reports later
+scripts/keep-unstripped.sh "$tag" build/cmake/bin/ps3-pogue=ps3-pogue=dist/ps3-pogue/ps3-pogue \
+    ${arm64:+build/cmake-aarch64/bin/ps3-pogue=aarch64/ps3-pogue=dist/ps3-pogue-aarch64/ps3-pogue}
 scripts/ffmpeg-source.sh
 scripts/libraries-source.sh
 work=$(mktemp -d)
