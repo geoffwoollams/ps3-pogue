@@ -415,12 +415,14 @@ diff --git a/update/pogue_update.c b/update/pogue_update.c
 diff --git a/update/pogue_update.h b/update/pogue_update.h
 --- a/update/pogue_update.h
 +++ b/update/pogue_update.h
-@@ -18,7 +18,7 @@
+@@ -22,8 +22,8 @@
   *
   * It needs curl or wget, tar, xz and sha256sum on the computer, which know its certificates and proxies. Messages are English, on
   * stderr. Linux only.
-- * pogue_update.c includes zstddeclib.c, which has to be beside it and isn't compiled by itself. LGPL-3.0-or-later. */
-+ * pogue_update.c includes zstddeclib.c, which has to be beside it and isn't compiled by itself. GPL-2.0-only. */
+- * pogue_update.c includes zstddeclib.c and tweetnacl.c, which have to be beside it (with tweetnacl.h) and aren't compiled by
+- * themselves. LGPL-3.0-or-later. */
++ * pogue_update.c includes zstddeclib.c and tweetnacl.c, which have to be beside it (with tweetnacl.h) and aren't compiled by
++ * themselves. GPL-2.0-only. */
  #ifndef POGUE_UPDATE_H
  #define POGUE_UPDATE_H
  

@@ -9,6 +9,8 @@ set_target_properties(rpcs3_emu PROPERTIES SOURCES "${files}")
 
 set(POGUE_OVERLAY_DEMO OFF CACHE BOOL "" FORCE)
 add_subdirectory(${PS3_POGUE_OVERLAY} pogue-overlay)
+# (RPCS3's flags make an error of a function that never returns and doesn't say so, and its update has one)
+target_compile_options(pogue-update PRIVATE -Wno-error=missing-noreturn)
 
 file(GLOB sources CONFIGURE_DEPENDS ${here}/*.cpp)
 add_executable(ps3-pogue ${sources} ${here}/names.c
