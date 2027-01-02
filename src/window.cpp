@@ -11,9 +11,13 @@
 
 #include <X11/Xlib.h>
 #include <SDL3/SDL_system.h>
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <charconv>
 #include <csignal>
+#include <cstdlib>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <span>
@@ -43,6 +47,9 @@ namespace
 
 	std::mutex s_events_mutex; // held while the window's events are dealt with
 	std::atomic<u64> s_turned = 0;
+	constexpr u64 mouse_idle = 3000; // ms without a movement until the pointer goes
+	u64 s_mouse_at = 0;
+	f32 s_mouse_y = -1; // in the window's own units; -1: it hasn't moved
 	std::mutex s_picture_mutex;
 	std::function<void(std::vector<u8>&&, u32, u32)> s_picture_done;
 
@@ -136,6 +143,12 @@ namespace
 			return;
 		if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST && event.window.windowID == SDL_GetWindowID(s_window))
 			read_window();
+		// The pointer is the window's, also for a copy that isn't given the keyboard and the mouse
+		if (event.type == SDL_EVENT_MOUSE_MOTION && event.motion.windowID == SDL_GetWindowID(s_window))
+		{
+			s_mouse_at = SDL_GetTicks();
+			s_mouse_y = event.motion.y;
+		}
 		if (!s_handler->takes(event) || pogue_overlay_sdl3_event(s_helper, &event))
 			return;
 		switch (event.type)
@@ -162,6 +175,29 @@ namespace
 			break;
 		}
 		s_handler->game_event(event);
+	}
+
+	// The overlay shows the pointer over its menu and title bar, but leaves it there for the rest of the time. After the overlay's
+	// update: on the thread that handles the events, as SDL wants
+	void show_or_hide_pointer()
+	{
+		if (SDL_GetTicks() - s_mouse_at <= mouse_idle)
+		{
+			if (!SDL_CursorVisible())
+				SDL_ShowCursor();
+			return;
+		}
+		// It stays over the open menu, and on the title bar of a window. In full screen the bar leaves by itself before this
+		if (!SDL_CursorVisible() || pogue_overlay_has_input(s_overlay) ||
+			(!(SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) && s_mouse_y >= 0 &&
+				s_mouse_y * SDL_GetWindowPixelDensity(s_window) < static_cast<f32>(pogue_overlay_bar_height(s_overlay))))
+			return;
+		// The overlay still counts the pointer as its own where the menu closed under it: it would show it again every time
+		SDL_Event left{};
+		left.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+		left.window.windowID = SDL_GetWindowID(s_window);
+		pogue_overlay_sdl3_event(s_helper, &left);
+		SDL_HideCursor();
 	}
 
 	class Frame final : public GSFrameBase
@@ -279,6 +315,17 @@ namespace
 		return s_libdecor_dispatch(context, timeout < 0 ? 50 : timeout);
 	}
 
+	// What the desktop knows the window by: POGUE_OVERLAY_APP_ID, the name of the game's own desktop entry, else "pogue-game".
+	// Not Pogue's own, as its entry's picture would then stand for every game
+	const char* app_id()
+	{
+		const char* given = std::getenv("POGUE_OVERLAY_APP_ID");
+		const size_t length = given ? std::strlen(given) : 0;
+		const auto fine = [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '-' || c == '_'; };
+		const bool fits = length && length <= 200 && std::all_of(given, given + length, fine);
+		return fits ? given : "pogue-game";
+	}
+
 	void limit_libdecor()
 	{
 		if (!WAYLAND_libdecor_dispatch || WAYLAND_libdecor_dispatch == dispatch_libdecor)
@@ -299,7 +346,7 @@ namespace window
 		const bool background = given || s_parent;
 		SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
 		SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, background ? "1" : "0");
-		SDL_SetAppMetadata("ps3-pogue", PS3_POGUE_VERSION, "pogue");
+		SDL_SetAppMetadata(title.empty() ? "ps3-pogue" : title.c_str(), PS3_POGUE_VERSION, app_id());
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 			fail("no-window", "no window can be opened: "s + SDL_GetError());
 		if (const std::string_view driver = SDL_GetCurrentVideoDriver(); driver != "wayland" && driver != "x11")
@@ -371,6 +418,7 @@ namespace window
 		if (background)
 			find_controllers();
 		read_window();
+		s_mouse_at = SDL_GetTicks();
 		pogue_overlay_set_screenshot(s_overlay, true);
 		// SDL keeps from us what isn't for this window, so RPCS3 needn't ask
 		g_game_window_focused = true;
@@ -475,6 +523,7 @@ namespace window
 				break;
 		}
 		pogue_overlay_sdl3_update(s_helper);
+		show_or_hide_pointer();
 		events.unlock();
 		PogueOverlayAction action;
 		while (pogue_overlay_sdl3_next_action(s_helper, &action))

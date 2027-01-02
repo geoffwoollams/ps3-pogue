@@ -1,7 +1,7 @@
 """Types and points on tests/hidden-desktop.sh x11 as a person does: the events come from the desktop (XTEST), not from the program."""
 import ctypes, time
 
-KEYS = {"esc": 1, "enter": 28, "shift": 42, "up": 103, "left": 105, "right": 106, "down": 108}
+KEYS = {"esc": 1, "enter": 28, "shift": 42, "up": 103, "left": 105, "right": 106, "down": 108, "f11": 87}
 
 
 class Hand:

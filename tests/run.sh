@@ -309,11 +309,20 @@ part frozen; } > "$work/frozen.log" 2>&1 &
 { tests/network.sh "$work"; } > "$work/network.log" 2>&1 &
 { tests/links.sh "$work"; } > "$work/links.log" 2>&1 &
 finish info broken one two three stuck frozen network links
-# by itself, as what it presses has to arrive in time
+# by themselves, as what they press has to arrive in time
 tests/players.sh "$work" > "$work/players.log" 2>&1
-finish players
+tests/pointer.sh "$work" > "$work/pointer.log" 2>&1
+finish players pointer
 # nothing went to RPCS3's own folders
 [ -z "$(find "$work"/*/{.config,.cache,config}/rpcs3 2> /dev/null | head -1)" ] && ok || bad "RPCS3's own folders were used"
+rm -rf "$work/icon"
+# The picture of the window and what the desktop knows it by
+mkdir -p "$work/icon"
+mkdir -p "$work/icon/data/rpcs3"; cp -al "$work/ready/rpcs3/dev_flash" "$work/icon/data/rpcs3/"
+[ ! -d "$work/ready/cache" ] || cp -a "$work/ready/cache" "$work/icon/data/"
+env -u VK_DRIVER_FILES HOME="$work/icon" XDG_CONFIG_HOME="$work/icon" XDG_CACHE_HOME="$work/icon/cache" SDL_AUDIO_DRIVER=dummy PS3_POGUE_DATA="$work/icon/data" \
+    timeout -k 5 $((400 * ${slower:-1})) tests/hidden-desktop.sh x11 python3 -I tests/icon.py "$program" launch "$files/programs/Test Program.elf" --windowed --set core.Audio/Renderer=Null
+case $? in 0) ok ;; 77) echo "(not tried: the window's picture or what the desktop knows it by, which needs an X server with xprop and xwininfo)" ;; *) bad "the window's picture or what the desktop knows it by" ;; esac
 else finish info broken; echo "no FIRMWARE given: nothing was started"; fi
 same "$(state)" "$before" "what is beside the games"
 echo "$passed passed, $failed failed"
